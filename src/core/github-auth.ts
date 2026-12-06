@@ -5,7 +5,7 @@
 // - An own App (app_id in host.json): the host acts as the App's bot with the App's private key.
 // https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app
 import { randomBytes } from "node:crypto";
-import { chownSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fchownSync, openSync, readFileSync, renameSync, statSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Audit } from "./audit.ts";
 import { claimId } from "./claim.ts";
@@ -96,13 +96,20 @@ function readTokens(path: string): UserTokens {
 }
 
 // Root runs `autopilot github login` and doctor, and the service user runs the service. A file in the
-// state folder keeps the owner of the folder, so the service can still read what root wrote.
+// state folder gets the owner of the folder, so the service can still read what root wrote. The
+// service user owns the folder and could put a symlink at the tmp path, so root never chowns by path:
+// O_NOFOLLOW and O_EXCL open a new file, and the chown goes through its descriptor.
 function writeState(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, text, { mode: 0o600, flag: "wx" });
-  if (process.getuid?.() === 0) {
-    const folder = statSync(dirname(path));
-    chownSync(tmp, folder.uid, folder.gid);
+  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  try {
+    if (process.getuid?.() === 0) {
+      const folder = statSync(dirname(path));
+      fchownSync(fd, folder.uid, folder.gid);
+    }
+    writeSync(fd, text);
+  } finally {
+    closeSync(fd);
   }
   renameSync(tmp, path);
 }
