@@ -34,10 +34,9 @@ Setup checks these and prints an install link for each missing one. It does not 
 ```sh
 curl -fsSL https://marcaureln.com/autopilot/install.sh | sh
 autopilot --help
-autopilot alias        # optional: adds "alias ap=autopilot" to the shell rc file
 ```
 
-The command goes to `~/.local/bin/autopilot`. If the install prints that `~/.local/bin` is not in `PATH`, add it. `autopilot self-update` installs the latest release later.
+The command goes to `~/.local/bin/autopilot`. If the install prints that `~/.local/bin` is not in `PATH`, add it. `autopilot update` installs the latest release later, on this machine and on the host.
 
 ## 3. Run the wizard
 
@@ -59,11 +58,11 @@ Put the answers in a file ([schema](../../../schema/setup.schema.json)), then ru
 }
 ```
 
-GitHub needs a click in the browser to create an App, so run `autopilot app create` first. For an App that you already have, set `app_key` to the path of its `.pem` file. Set `workflows` to `false` if the agents must not change GitHub Actions workflows. Give the Claude token in `CLAUDE_CODE_OAUTH_TOKEN`. The file never holds a secret value.
+GitHub needs a click in the browser to create an App, so run `autopilot setup` once with prompts first. For an App that you already have, set `app_key` to the path of its `.pem` file. Set `workflows` to `false` if the agents must not change GitHub Actions workflows. Give the Claude token in `CLAUDE_CODE_OAUTH_TOKEN`. The file never holds a secret value.
 
 ## 4. GitHub App
 
-If `autopilot --help` lists `app create`, ask the user to run `autopilot app create` (user). It creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. With `--backend op`, it saves the key in 1Password. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, add `--no-workflows`.
+`autopilot setup` (user) creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. With `--backend op`, it saves the key in 1Password. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, answer no to the Workflows question.
 
 Otherwise, the user creates it by hand at GitHub > Settings > Developer settings > GitHub Apps > New GitHub App:
 
@@ -133,8 +132,7 @@ How the client finds and reaches a host:
 - The client gives the target to `ssh` as it is, so a `Host` alias of `~/.ssh/config` works. A name in the hosts file wins over a `Host` alias of the same name.
 - The client forwards each host command over SSH, with `--host=`. Under `sudo`, the host also skips its hosts file. So a forwarded command never reads the hosts file on the host.
 - A command that the user types on a host that has a hosts file acts on that file's default host. Tell the user to pass `--host local` to act on the host itself.
-- An old client sends no `--host=` to a macOS host. A macOS host that has a hosts file then forwards the command again. Update the client with `autopilot self-update`.
-- `autopilot host setup --host <target>` is the old name of `hosts add`. It still works, and saves the host under `--name`, else the host part of the SSH target, else the short hostname for `local`. If that name is not valid, for example for `user@[fe80::1]`, it stops before it changes anything. Pass `--name`.
+- An old client sends no `--host=` to a macOS host. A macOS host that has a hosts file then forwards the command again. Update the client with `autopilot update`.
 
 ## 7. Watch the repo
 

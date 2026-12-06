@@ -2,8 +2,6 @@
 import { existsSync } from "node:fs";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
-import { alias } from "./commands/alias.ts";
-import { appCreate } from "./commands/app.ts";
 import { clientClaudeToken, forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
 import { claimId } from "./core/claim.ts";
@@ -11,7 +9,7 @@ import { CHECKS_FAILED } from "./core/doctor.ts";
 import { doctorHost } from "./commands/doctor-host.ts";
 import { init } from "./commands/init.ts";
 import { showAudit, showLogs, showStatus, startService, stopService, update } from "./commands/host.ts";
-import { findHost, hostsAdd, hostsDefault, hostsRemove, HOSTS_USAGE, listHosts, nameToSave } from "./commands/hosts.ts";
+import { findHost, hostsAdd, hostsDefault, hostsRemove, HOSTS_USAGE, listHosts } from "./commands/hosts.ts";
 import { run } from "./commands/run.ts";
 import { hostSecrets, parseSecretsCommand, secrets, sendSecrets } from "./commands/secrets.ts";
 import { setup } from "./commands/setup.ts";
@@ -41,7 +39,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
   logs [--audit] [--since <time>]
                               Show the service log (default: last 100 lines), or with --audit the audit
                               trail (default: --since 1d)
-  update [--version <tag>]    Install a release from GitHub (default: the latest) and restart
+  update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
+                              the host, and restart the service
 
 Commands that run on the client:
   setup [--config <file> --yes] [--backend op]
@@ -50,17 +49,12 @@ Commands that run on the client:
                               uses the default host. It saves the host in the hosts file, under --name. Run it again to fix what is missing. --config gives the answers
                               (schema/setup.schema.json). With --yes, setup asks nothing. With --backend op,
                               the secrets go to 1Password
-  app create [--key-out <path> | --backend op] [--no-workflows]
-                              Create your GitHub App in the browser (GitHub's App manifest flow). The private
-                              key goes to a 0600 file: ~/.config/autopilot/app-key.pem, where hosts add finds
-                              it, or the --key-out path. With --backend op, it goes to 1Password (vault autopilot).
-                              The App can change GitHub Actions workflows. --no-workflows leaves out that permission
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
             [--api-key <NAME>]... [--version <tag> | --from-checkout]
                               Write host.json if it is missing, install a release (or the current commit),
                               and push each host secret that the host does not have: the App key (--app-key,
-                              else the key that app create saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
+                              else the key that setup saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
                               else a hidden prompt). --api-key adds a provider key for OpenCode to host.json (NAME is the env var,
                               such as OPENAI_API_KEY) and pushes its value ($NAME, else a hidden prompt).
                               Then save the host in the hosts file. The first host saved
@@ -83,9 +77,6 @@ Commands that run on the client:
                               The same for every key in a .env file
   secrets list                Show the names of the repo's secrets
   secrets rm <NAME>           Remove a secret
-  self-update [--version <tag>]
-                              Install a release of this CLI (default: the latest), as install.sh does
-  alias [<name>] [--remove]   Add "alias <name>=autopilot" (default: ap) to the rc file of $SHELL
   doctor                      Find out why it does not work. It checks this machine, the host and the repo
                               (--repo, else this checkout), and for each problem prints the command that
                               fixes it. It changes nothing. Exit code 1 if a check fails
@@ -94,7 +85,7 @@ Options:
   --host <name | ssh-target>
                        Host to act on: a name of the hosts file, an SSH target, or "local" for this machine
                        (default: $AUTOPILOT_HOST, else the default host of the hosts file)
-  --name <name>        Name to save the host under, for setup and host setup (default: the host part of
+  --name <name>        Name to save the host under, for setup (default: the host part of
                        its SSH target, or the short hostname for "local")
   --config <path>      Host file, on the host (default: ${HOST_FILE}). For setup, the setup file
   --repo <owner>/<repo>  Repo of a repo command (default: the origin remote of this checkout)
@@ -137,8 +128,6 @@ const { values, positionals } = parseCommandLine({
     skill: { type: "string", multiple: true, default: [] },
     notes: { type: "string" },
     remove: { type: "boolean", default: false },
-    "key-out": { type: "string" },
-    "no-workflows": { type: "boolean", default: false },
     "app-key": { type: "string" },
     "api-key": { type: "string", multiple: true, default: [] },
     yes: { type: "boolean", default: false },
@@ -194,6 +183,7 @@ async function main(): Promise<void> {
   if (HOST_COMMANDS.includes(command) && !(command === "start" && values.foreground)) {
     const target = selectedHost()?.target;
     if (target) {
+      if (command === "update") await selfUpdate(values.version);
       const options = [
         ...(values.since ? ["--since", values.since] : []),
         ...(values.version ? ["--version", values.version] : []),
@@ -282,14 +272,6 @@ async function main(): Promise<void> {
       else throw new Error(HOSTS_USAGE);
       break;
     }
-    case "host": {
-      const named = positionals[1] === "setup" ? selectedHost() : undefined;
-      if (!named) throw new Error("usage: autopilot hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>] [--api-key <NAME>]...");
-      const name = nameToSave(named, values.name);
-      console.log(`note: autopilot hosts add ${name} ${named.target} replaces host setup`);
-      await hostsAdd(name, named.target, hostSetupOptions());
-      break;
-    }
     case "setup":
       await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], backend: values.backend === undefined ? undefined : secretsBackend(), appKey: values["app-key"] });
       break;
@@ -302,16 +284,6 @@ async function main(): Promise<void> {
       process.exitCode = (await doctorHost(hostFile, values.repo === undefined ? undefined : targetRepo(), actionsSecrets)) === 0 ? 0 : CHECKS_FAILED;
       break;
     }
-    case "app":
-      if (positionals[1] !== "create" || positionals.length > 2) throw new Error("usage: autopilot app create [--key-out <path> | --backend op] [--no-workflows]");
-      await appCreate({ keyOut: values["key-out"], backend: secretsBackend(), workflows: !values["no-workflows"] });
-      break;
-    case "self-update":
-      await selfUpdate(values.version);
-      break;
-    case "alias":
-      alias(positionals[1], values.remove);
-      break;
     default:
       console.log(USAGE);
       process.exitCode = values.help ? 0 : 1;

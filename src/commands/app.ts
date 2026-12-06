@@ -14,7 +14,7 @@ import { op, opItemExists } from "./secrets.ts";
 
 const REPO_URL = "https://github.com/marcaureln/autopilot";
 
-export type KeyDestination = { kind: "op" } | { kind: "file"; path: string };
+type KeyDestination = { kind: "op" } | { kind: "file"; path: string };
 
 export type CreatedAppSummary = { id: number; slug: string; keyLocation: string; installUrl: string };
 
@@ -79,7 +79,7 @@ function keepKeyAfterFailure(app: CreatedApp, reason: string): string {
     return writeFallbackKey(app.pem);
   } catch (error) {
     const fallback = error instanceof Error ? error.message : String(error);
-    throw new Error(`the App ${app.slug} (id ${app.id}) exists and its private key is lost: ${reason}; the fallback file failed too: ${fallback}. Delete the App at https://github.com/settings/apps/${app.slug}/advanced, then run autopilot app create again`);
+    throw new Error(`the App ${app.slug} (id ${app.id}) exists and its private key is lost: ${reason}; the fallback file failed too: ${fallback}. Delete the App at https://github.com/settings/apps/${app.slug}/advanced, then run autopilot setup again`);
   }
 }
 

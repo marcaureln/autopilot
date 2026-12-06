@@ -102,7 +102,7 @@ export function removeSecretReference(text: string, name: string): string {
   return serialize(Object.keys(kept).length > 0 ? { ...rest, secrets: kept } : rest);
 }
 
-export type OpField = { id?: string; type?: string; label?: string; value?: string } & Record<string, unknown>;
+type OpField = { id?: string; type?: string; label?: string; value?: string } & Record<string, unknown>;
 export type OpItem = { fields?: OpField[] } & Record<string, unknown>;
 
 function isField(value: unknown): value is OpField {

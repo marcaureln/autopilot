@@ -90,7 +90,7 @@ export function readKeyFile(path: string): string {
 export async function readAppKey(path: string | undefined, interactive: boolean): Promise<string> {
   let file = path ?? (existsSync(APP_KEY_PATH) ? APP_KEY_PATH : undefined);
   if (!file) {
-    if (!interactive) throw new Error(`no GitHub App key: pass --app-key <pem file> (the app_key field of the setup file) with the private key of the App, or create the App with autopilot app create`);
+    if (!interactive) throw new Error(`no GitHub App key: pass --app-key <pem file> (the app_key field of the setup file) with the private key of the App, or create the App with autopilot setup`);
     const answer = await text({ message: "Path of the App's private key file (.pem)", validate: (input) => (existsSync(input ?? "") ? undefined : "No file at this path") });
     if (isCancel(answer)) throw new Error("cancelled");
     file = answer;
@@ -124,7 +124,7 @@ export async function readApiKey(name: string, interactive: boolean): Promise<st
   return key.trim();
 }
 
-export type SecretSources = { app_key: () => Promise<string>; claude_token: () => Promise<string>; api_key: (name: string) => Promise<string> };
+type SecretSources = { app_key: () => Promise<string>; claude_token: () => Promise<string>; api_key: (name: string) => Promise<string> };
 
 // The service user reads the host secrets through the group of the secrets folder, as it reads the repo files.
 export function writeSecretFile(remote: Pick<Connection, "layout" | "sudo">, path: string): string {
@@ -238,7 +238,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
 }
 
 export async function selfUpdate(version: string | undefined): Promise<void> {
-  if (existsSync(join(CLI_ROOT, ".git"))) throw new Error(`autopilot runs from the checkout ${CLI_ROOT}: update it with git pull`);
+  if (existsSync(join(CLI_ROOT, ".git"))) return console.log(`note: this client runs from the checkout ${CLI_ROOT}: update it with git pull`);
   const tag = version ? parseTag(version) : await latestRelease();
   const result = spawnSync("sh", [join(CLI_ROOT, "install.sh"), tag], { stdio: "inherit" });
   if (result.status !== 0) throw new Error(`install.sh ${tag} failed (exit ${result.status})`);

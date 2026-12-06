@@ -24,7 +24,7 @@
       "default": true
     },
     "app_key": {
-      "description": "Absolute path of the private key file (.pem) of the App in app_id, for the env backend. Host setup pushes it to a host that has no key. Default: ~/.config/autopilot/app-key.pem, where autopilot app create saves it.",
+      "description": "Absolute path of the private key file (.pem) of the App in app_id, for the env backend. Host setup pushes it to a host that has no key. Default: ~/.config/autopilot/app-key.pem, where autopilot setup saves it.",
       "type": "string",
       "minLength": 1
     },

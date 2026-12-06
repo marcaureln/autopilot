@@ -144,6 +144,6 @@ ${rows([
       `<h1>The App was not created</h1>
 <p>GitHub returned an error. Nothing was written to this machine.</p>
 <pre class="ap-code">${escape(message)}</pre>`,
-    ) + `<p class="ap-hint">Run <code>autopilot app create</code> again to retry.</p>`,
+    ) + `<p class="ap-hint">Run <code>autopilot setup</code> again to retry.</p>`,
   );
 }
