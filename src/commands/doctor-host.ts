@@ -44,7 +44,7 @@ function hostChecks(hostFile: string, state: State): Check[] {
           state.host = loadHost(hostFile);
           return ok(state.host.name);
         } catch (error) {
-          return fail(error instanceof Error ? error.message : String(error), `edit ${hostFile} to match schema/host.schema.json, then run autopilot start`);
+          return fail(error instanceof Error ? error.message : String(error), `edit ${hostFile}, then run autopilot start`);
         }
       },
     },
@@ -81,7 +81,7 @@ function hostChecks(hostFile: string, state: State): Check[] {
         const labels = (list: typeof files) => list.map((file) => secretLabel(file.secret)).join(", ");
         const missing = files.filter((file) => !stored(file.path));
         if (missing.length === 0) return ok(`present: ${labels(files)}`);
-        return fail(`missing on the host: ${labels(missing)}`, `autopilot hosts add ${host.name} <ssh-target>, which pushes what the host lacks`);
+        return fail(`missing on the host: ${labels(missing)}`, "autopilot setup");
       }),
     },
     {

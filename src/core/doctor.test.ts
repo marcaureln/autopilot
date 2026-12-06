@@ -87,7 +87,7 @@ const quota = (remaining: number, limit = 5000) => ({ limit, remaining, resetAt:
 test("rate limit verdict looks at core and search", () => {
   assert.equal(quotaVerdict({ core: quota(5000), search: quota(30, 30) }).status, "ok");
   assert.equal(quotaVerdict({ core: quota(499), search: quota(5000) }).status, "fail");
-  assert.deepEqual(quotaVerdict({ core: quota(5000), search: quota(2, 30) }), fail("the search quota has 2 of 30 calls left until 2026-01-01T01:00:00.000Z", "wait for the reset (the host polls again by itself), or stop the host until then with autopilot stop"));
+  assert.deepEqual(quotaVerdict({ core: quota(5000), search: quota(2, 30) }), fail("the search quota has 2 of 30 calls left until 2026-01-01T01:00:00.000Z", "wait for the reset: the host polls again by itself"));
 });
 
 test("labels verdict names the missing labels and the command that creates them", () => {

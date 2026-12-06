@@ -78,7 +78,7 @@ const LOW_QUOTA = 0.1;
 export function quotaVerdict(quotas: { core: Quota; search: Quota }): Verdict {
   for (const [name, quota] of Object.entries(quotas)) {
     if (quota.remaining < quota.limit * LOW_QUOTA) {
-      return fail(`the ${name} quota has ${quota.remaining} of ${quota.limit} calls left until ${quota.resetAt.toISOString()}`, "wait for the reset (the host polls again by itself), or stop the host until then with autopilot stop");
+      return fail(`the ${name} quota has ${quota.remaining} of ${quota.limit} calls left until ${quota.resetAt.toISOString()}`, "wait for the reset: the host polls again by itself");
     }
   }
   return ok(`core ${quotas.core.remaining}/${quotas.core.limit}, search ${quotas.search.remaining}/${quotas.search.limit}`);
@@ -133,7 +133,7 @@ export function ciJobsVerdict(config: Config, jobs: string[]): Verdict {
   if (config.verify.mode !== "ci") return ok("verify.mode is host");
   const missing = missingCiJobs(config.verify.required, jobs);
   if (missing.length === 0) return ok();
-  return fail(`verify.required names no job in .github/workflows/: ${missing.join(", ")}`, "name a job of a workflow after each one, or change verify.required in .github/autopilot.json");
+  return fail(`verify.required names no job in .github/workflows/: ${missing.join(", ")}`, "rename the job, or change verify.required in .github/autopilot.json");
 }
 
 export function checkCommandsVerdict(config: Config): Verdict {
@@ -153,7 +153,7 @@ export function workflowSecretsVerdict(canChangeWorkflows: boolean, actionsSecre
   if (actionsSecrets === 0) return ok("the repo has no Actions secrets");
   return warn(
     `the App can change workflows and the repo has ${actionsSecrets} Actions secrets: a changed workflow runs with them before review`,
-    "move the secrets to a GitHub Environment with required reviewers (Settings, Environments), and name that environment in the jobs that need them",
+    "move the secrets to a GitHub Environment with required reviewers",
   );
 }
 
