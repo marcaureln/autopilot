@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { checkResources, isRepoEntry, repoFileStored, installCommand, parseList, parseResources, parseSetupConfig, planHostSetup, RESOURCES_PROBE, TOOLS, type HostFacts, type HostPlan } from "./setup.ts";
+import { checkResources, isRepoEntry, repoFileStored, installCommand, parseList, parseResources, parseSetupConfig, planHostSetup, requiredTools, RESOURCES_PROBE, TOOLS, type HostFacts, type HostPlan } from "./setup.ts";
 
 const GIB = 1024 ** 3;
 
 const validConfigs: { name: string; text: string }[] = [
   { name: "an empty file", text: "{}" },
-  { name: "every answer", text: JSON.stringify({ app_id: 42, app_key: "/home/me/keys/app.pem", host: "user@my-host", name: "pi", owner: "octocat", allow: ["octocat", "example-org/app"], init: ["octocat/app"], alias: "ap" }) },
+  { name: "every answer", text: JSON.stringify({ app_id: 42, app_key: "/home/me/keys/app.pem", host: "user@my-host", name: "pi", owner: "octocat", allow: ["octocat", "example-org/app"], alias: "ap", own_app: true }) },
   { name: "the local host and no alias", text: JSON.stringify({ host: "local", alias: false }) },
 ];
 
@@ -24,7 +24,7 @@ const invalidConfigs: { name: string; value: unknown }[] = [
   { name: "local as the host name", value: { name: "local" } },
   { name: "a host name that starts with a dash", value: { name: "-pi" } },
   { name: "a bad allow entry", value: { allow: ["a/b/c"] } },
-  { name: "an owner instead of a repo in init", value: { init: ["octocat"] } },
+  { name: "a repo to onboard from the wizard", value: { init: ["octocat/app"] } },
   { name: "alias true", value: { alias: true } },
   { name: "a bad alias name", value: { alias: "a b" } },
   { name: "a secrets backend", value: { backend: "op" } },
@@ -36,6 +36,11 @@ for (const { name, value } of invalidConfigs) {
     assert.throws(() => parseSetupConfig(JSON.stringify(value), "setup.json"), /Invalid setup file setup\.json/);
   });
 }
+
+test("the shared App needs no gh on the client, an own App does", () => {
+  assert.deepEqual(requiredTools(false), ["git", "ssh", "mise"]);
+  assert.deepEqual(requiredTools(true), ["git", "ssh", "mise", "gh"]);
+});
 
 for (const tool of TOOLS) {
   test(`gives an install command for ${tool} on macOS and Linux`, () => {

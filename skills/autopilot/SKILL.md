@@ -23,10 +23,10 @@ Before any command, run `autopilot --help` and use only the commands that it lis
 To set up from nothing, read `references/setup.md` and follow it. In short:
 
 1. Install the client: `curl -fsSL https://marcaureln.com/autopilot/install.sh | sh`. It needs `mise`, `curl` and `tar`.
-2. If `autopilot --help` lists `setup`, ask the user to run `autopilot setup` in their terminal. The wizard creates the GitHub App, the host with its secrets, the watched entries and the first onboarding PR. The host keeps its secrets in files.
-3. If `setup` is not available, or it stops, do the steps one by one: `autopilot hosts add`, `autopilot watch`, `autopilot init`. `references/setup.md` gives each step.
-4. Check the host with `autopilot status`. The service must be `active` (Linux) or `running` (macOS), and the watched entries must show the repo.
-5. Merge the onboarding pull request. Before the merge, each issue in the repo waits.
+2. Ask the user to run `autopilot setup` in their terminal. The wizard installs the host, signs it in to GitHub with the shared autopilot App (the user types a code on GitHub and installs the App), signs Claude Code in on the host, and watches the user's account. The host keeps its secrets in files.
+3. If `setup` stops, do the steps one by one: `autopilot hosts add`, `autopilot github login`, `autopilot login`. `references/setup.md` gives each step.
+4. Check with `autopilot doctor`. Each line must be OK.
+5. Label a first issue. A repo with no config gets an onboarding pull request first: merge it, then the issue continues.
 
 ## Onboard a repo with an issue
 

@@ -47,12 +47,22 @@ export function repoSecretNames(repo: Repo): string[] {
 
 // Root writes the file through `sudo autopilot`; the service user reads it through the group. A
 // tmp name of its own, created new, so a file left by a crash cannot give the secrets its mode.
-export function writeRepoSecrets(repo: Repo, values: Record<string, string>): void {
-  const path = repoFile(repo);
+function writeSecretFile(path: string, text: string): void {
   const tmp = `${path}.${process.pid}.tmp`;
-  mkdirSync(join(LOCAL_LAYOUT.secretsDir, "repos"), { recursive: true, mode: 0o750 });
   const linux = LOCAL_LAYOUT.os === "linux";
-  writeFileSync(tmp, envFile(values), { mode: linux ? 0o640 : 0o600, flag: "wx" });
+  writeFileSync(tmp, text, { mode: linux ? 0o640 : 0o600, flag: "wx" });
   if (linux) chownSync(tmp, 0, Number(execFileSync("id", ["-g", "autopilot"], { encoding: "utf8" }).trim()));
   renameSync(tmp, path);
+}
+
+export function writeRepoSecrets(repo: Repo, values: Record<string, string>): void {
+  mkdirSync(join(LOCAL_LAYOUT.secretsDir, "repos"), { recursive: true, mode: 0o750 });
+  writeSecretFile(repoFile(repo), envFile(values));
+}
+
+// A host secret, such as the Claude token, at its file:<name> reference.
+export function writeHostSecret(reference: string, value: string): void {
+  const name = reference.startsWith("file:") ? reference.slice("file:".length) : "";
+  if (!FILE_NAME.test(name)) throw new Error(`${reference} is not file:<name>`);
+  writeSecretFile(join(LOCAL_LAYOUT.secretsDir, name), value);
 }

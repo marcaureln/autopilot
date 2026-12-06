@@ -5,6 +5,7 @@ import { unwatch, watch, watched } from "./commands/watch.ts";
 import { forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
 import { githubLogin } from "./commands/github-login.ts";
+import { clientLogin, hostLogin, LOGIN_USAGE, parseHarness } from "./commands/login.ts";
 import { CHECKS_FAILED } from "./core/doctor.ts";
 import { doctorHost } from "./commands/doctor-host.ts";
 import { init } from "./commands/init.ts";
@@ -45,11 +46,19 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               the host, and restart the service
 
 Commands that run on the client:
-  setup [--config <file> --yes]
-                              Set up everything in one wizard: prerequisites, the GitHub App, a host and its
-                              secrets, the watched entries, a first repo and the alias. With no --host, it
-                              uses the default host. It saves the host in the hosts file, under --name. Run it again to fix what is missing. --config gives the answers
-                              (schema/setup.schema.json). With --yes, setup asks nothing
+  setup [--own-app] [--config <file> --yes]
+                              Set up a host in one wizard: install it, sign it in to GitHub with the shared
+                              autopilot App (you type a code on GitHub), sign Claude Code in on the host,
+                              and watch your account. With no --host, it uses the default host, else it asks.
+                              It saves the host in the hosts file, under --name. Run it again to fix what is
+                              missing. --own-app creates or reuses your own GitHub App instead (needs gh).
+                              --config gives the answers (schema/setup.schema.json). With --yes, setup asks
+                              nothing
+  login [<harness>] [--api-key <NAME>]
+                              Sign a harness in on the host (default: claude). Claude Code runs
+                              claude setup-token on the host, in your terminal, and you paste the token it
+                              prints. OpenCode asks for a provider API key (--api-key names it, such as
+                              OPENAI_API_KEY). The secret goes to the host only
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
             [--api-key <NAME>]... [--version <tag> | --from-checkout]
@@ -127,6 +136,7 @@ const { values, positionals } = parseCommandLine({
     remove: { type: "boolean", default: false },
     "app-key": { type: "string" },
     "api-key": { type: "string", multiple: true, default: [] },
+    "own-app": { type: "boolean", default: false },
     yes: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -243,6 +253,15 @@ async function main(): Promise<void> {
       await init({ repo: targetRepo(), host: selectedHost()?.target, skills: values.skill, notesFile: values.notes, claudeToken: () => readClaudeToken(process.stdin.isTTY) });
       break;
     }
+    case "login": {
+      if (positionals.length > 2) throw new Error(LOGIN_USAGE);
+      const harness = parseHarness(positionals[1]);
+      const target = selectedHost()?.target;
+      if (target) process.exitCode = await clientLogin(target, harness, values["api-key"][0]);
+      else if (!existsSync(hostFile)) throw new Error("the harness signs in on a host: add a host with autopilot hosts add, or pass --host");
+      else await hostLogin(hostFile, harness, values["api-key"][0], auditLog);
+      break;
+    }
     case "secrets": {
       const command = parseSecretsCommand(positionals.slice(1), values["from-env"]);
       const target = selectedHost()?.target;
@@ -262,7 +281,7 @@ async function main(): Promise<void> {
       break;
     }
     case "setup":
-      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], appKey: values["app-key"] });
+      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
       break;
     case "doctor":
       process.exitCode = await doctor({ hostFile, host: selectedHost, repo: optionalRepo() });

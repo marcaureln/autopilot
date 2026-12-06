@@ -11,8 +11,8 @@ export type SetupConfig = {
   name?: string;
   owner?: string;
   allow?: string[];
-  init?: string[];
   alias?: string | false;
+  own_app?: boolean;
   workflows?: boolean;
 };
 
@@ -32,6 +32,11 @@ export function parseSetupConfig(text: string, source: string): SetupConfig {
 
 export const TOOLS = ["git", "ssh", "mise", "gh"] as const;
 export type Tool = (typeof TOOLS)[number];
+
+// gh creates an own App and reads its owner. The shared App needs no gh.
+export function requiredTools(ownApp: boolean): Tool[] {
+  return TOOLS.filter((tool) => tool !== "gh" || ownApp);
+}
 
 const INSTALL: Record<Tool, { darwin: string; linux: string }> = {
   git: { darwin: "xcode-select --install", linux: "sudo apt-get install -y git" },

@@ -19,6 +19,7 @@ export function claudeCodeVersion(): string {
 }
 
 export const claude: Harness = {
+  login: { kind: "token", command: ["claude", "setup-token"], secret: "claude_token" },
   dockerDir: DIR,
   imageFiles: ["Dockerfile", "managed-settings.json"],
   featureId: "autopilot-claude-code",

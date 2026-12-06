@@ -21,13 +21,15 @@ export async function githubLogin(hostFile: string, audit: Audit): Promise<void>
   const login = await github.appLogin();
   audit({ event: "github.login", login, by: process.env.SUDO_USER });
   console.log(`${host.name} is signed in to GitHub as ${login}`);
-  if (host.owners.length === 0) {
-    writeHost(hostFile, { ...host, owners: [login] });
-    console.log(`${login} is the owner: autopilot works on the issues that ${login} labels`);
+  // A new host works for the person who signed in, on their whole account. watch adds orgs and repos.
+  const owners = host.owners.length > 0 ? host.owners : [login];
+  const allow = host.allow.length > 0 ? host.allow : [login];
+  if (owners !== host.owners || allow !== host.allow) {
+    writeHost(hostFile, { ...host, owners, allow });
+    console.log(`${owners.join(", ")} may start jobs. ${host.name} watches ${allow.join(", ")}`);
   }
-  const app = await github.app().catch(() => undefined);
-  if (!app || (await github.findInstallation({ owner: login })) === undefined) {
-    console.log(`Install the App on your account, on All repositories or on the repos that autopilot may work on. Then run autopilot watch ${login}.`);
+  if ((await github.findInstallation({ owner: login })) === undefined) {
+    console.log("Install the App on your account, on All repositories or on the repos that autopilot may work on.");
     console.log(`open: https://github.com/apps/${SHARED_APP.slug}/installations/new`);
   }
   restart(hostFile);

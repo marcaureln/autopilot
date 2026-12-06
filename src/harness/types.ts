@@ -3,7 +3,15 @@ import type { Mount } from "../core/docker.ts";
 
 export type Credentials = { claudeToken: string; apiKeys: Record<string, string> };
 
+// How a person signs a harness in, on the host.
+type HarnessLogin =
+  // Runs the command in the agent image, with the person's terminal. It prints a token that the person pastes.
+  | { kind: "token"; command: string[]; secret: "claude_token" }
+  // The harness reads a provider API key from one of these env vars.
+  | { kind: "api-key"; names: string[] };
+
 export type Harness = {
+  login: HarnessLogin;
   // docker/<name>/: the Dockerfile of the agent image, its managed config, and feature/ for the dev container.
   dockerDir: string;
   // Hashed into the image tag: list every file the build reads.

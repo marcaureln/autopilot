@@ -16,8 +16,8 @@ autopilot is small. It is one process, with no server, no queue and no database.
 
 ### Prerequisites
 
-- **On your machine:** git, ssh, [mise](https://mise.jdx.dev/installing-mise.html) and [gh](https://cli.github.com/) signed in to GitHub.
-- **A Claude account.** Run `claude setup-token` on any machine with Claude Code. The agents use the token that it prints.
+- **On your machine:** git, ssh and [mise](https://mise.jdx.dev/installing-mise.html). No Docker, no Claude Code and no `gh`.
+- **A Claude Pro or Max account.** You sign it in on the host during setup.
 - **A host** that runs the jobs: a Linux machine with SSH, sudo, [Docker Engine](https://docs.docker.com/engine/install/), its [rootless extras](https://docs.docker.com/engine/security/rootless/) and the [Compose plugin](https://docs.docker.com/compose/install/linux/), or a Mac with OrbStack, Colima or Docker Desktop. It can be the machine you work on.
 
 ### With a coding agent
@@ -40,7 +40,7 @@ curl -fsSL https://marcaureln.com/autopilot/install.sh | sh
 autopilot setup
 ```
 
-The wizard creates a GitHub App, installs a host, pushes the App key and the Claude token to it, watches your account and onboards a first repo. It does only what is missing, so you can run it again at any time. For each step, and for a setup without prompts, see the [setup reference](skills/autopilot/references/setup.md).
+The wizard asks for the host, installs autopilot there, and signs the host in to GitHub with the shared autopilot App: you type a code on GitHub and install the App. Then it runs `claude setup-token` on the host, and you paste the token. The host then watches your account. Nothing secret passes through your machine. It does only what is missing, so you can run it again at any time. To use a GitHub App of your own, run `autopilot setup --own-app`. For each step, and for a setup without prompts, see the [setup reference](skills/autopilot/references/setup.md).
 
 ## Use it
 

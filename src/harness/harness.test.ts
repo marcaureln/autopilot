@@ -36,3 +36,15 @@ for (const { harness, expected } of cases) {
     for (const [name, value] of Object.entries(expected)) assert.equal(seen[name], value, name);
   });
 }
+
+// The host keeps a token in the secrets folder, and an API key in host.json under its env var name.
+for (const [name, harness] of Object.entries(HARNESSES)) {
+  test(`login: ${name} names a way to sign in that the host can keep`, () => {
+    const { login } = harness;
+    if (login.kind === "token") assert.equal(login.secret, "claude_token");
+    else {
+      assert.ok(login.names.length > 0);
+      for (const key of login.names) assert.match(key, /^[A-Z][A-Z0-9_]*$/);
+    }
+  });
+}

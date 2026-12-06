@@ -116,7 +116,8 @@ export async function readApiKey(name: string, interactive: boolean): Promise<st
   return key.trim();
 }
 
-type SecretSources = { app_key: () => Promise<string>; claude_token: () => Promise<string>; api_key: (name: string) => Promise<string> };
+// No claude_token: the person signs Claude in on the host after the install, with autopilot login.
+type SecretSources = { app_key: () => Promise<string>; claude_token?: () => Promise<string>; api_key: (name: string) => Promise<string> };
 
 // The service user reads the host secrets through the group of the secrets folder, as it reads the repo files.
 export function writeSecretFile(remote: Pick<Connection, "layout" | "sudo">, path: string): string {
@@ -196,7 +197,12 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   const values: { file: HostSecretFile; value: string }[] = [];
   for (const file of missing) {
     const { secret } = file;
-    const value = await (secret === "app_key" || secret === "claude_token" ? options.sources[secret]() : options.sources.api_key(secret.slice(API_KEY_PREFIX.length)));
+    const source = secret === "app_key" ? options.sources.app_key : secret === "claude_token" ? options.sources.claude_token : () => options.sources.api_key(secret.slice(API_KEY_PREFIX.length));
+    if (!source) {
+      console.log(`==> ${secretLabel(secret)}: after the install, with autopilot login`);
+      continue;
+    }
+    const value = await source();
     if (secret === "app_key" && host.app_id !== undefined) await checkAppKey(host.app_id, value, "the App key file");
     values.push({ file, value });
   }

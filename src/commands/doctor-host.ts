@@ -10,16 +10,9 @@ import { LOCAL_LAYOUT } from "../core/layout.ts";
 import type { Repo } from "../core/repo.ts";
 import { parseResources, RESOURCES_PROBE } from "../core/setup.ts";
 import { noAudit } from "./client.ts";
-import { auditLines, serviceState } from "./host.ts";
+import { auditLines, serviceState, useServiceDocker } from "./host.ts";
 
 type State = { host?: Host; github?: GitHub; installation?: number; repoInstallation?: number };
-
-// `sudo autopilot` runs as root, but the service uses the rootless Docker of its own user.
-// A root client can use that socket.
-function useServiceDocker(host: Host): void {
-  if (LOCAL_LAYOUT.os !== "linux" || process.getuid?.() !== 0 || host.docker === "rootful") return;
-  process.env.DOCKER_HOST ??= `unix:///run/user/${execFileSync("id", ["-u", "autopilot"], { encoding: "utf8" }).trim()}/docker.sock`;
-}
 
 function dockerFix(host: Host): string {
   if (LOCAL_LAYOUT.os === "darwin") return "start Docker Desktop, or run colima start";

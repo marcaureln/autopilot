@@ -1,13 +1,11 @@
 # Set up autopilot
 
-Each person runs their own GitHub App and host. Nothing is shared.
+By default, the host uses the shared autopilot App: the user signs the host in to GitHub with a code, and the host acts as the user. Each person keeps their own host, their own Claude sign-in and their own secrets. To use an App of their own instead, see "Own GitHub App" in step 4.
 
 Ask the user for these values before you start. Do not guess them:
 
-- Their GitHub login. It becomes the only owner.
 - The SSH target of the host (`user@my-host`, or a `Host` alias of `~/.ssh/config`), or `local` for this machine.
 - A short name for the host (`pi`). The commands use this name.
-- The first repo (`example-org/app`).
 
 The agent can run the commands that print no secret. The user runs each command marked "(user)", in their own terminal.
 
@@ -16,15 +14,14 @@ The agent can run the commands that print no secret. The user runs each command 
 On the user's machine (the client):
 
 - `mise`, `curl`, `tar` for the install. `git` and `ssh`.
-- `gh`, signed in as the owner (`gh auth status`).
-- Claude Code (`claude`), on this machine or on any other, for `claude setup-token`.
-- Docker with the Compose plugin, for the agent and the checks of `autopilot init`.
+- Nothing else. The client needs no Docker, no Claude Code and no `gh`. Only an own App (step 4) needs `gh`, signed in as the owner (`gh auth status`).
+- A Claude Pro or Max account. The user signs it in on the host, in step 5.
 
 On the host:
 
 - Linux: systemd, [Docker Engine](https://docs.docker.com/engine/install/) with its [Compose plugin](https://docs.docker.com/compose/install/linux/), and for [rootless Docker](https://docs.docker.com/engine/security/rootless/) (the default) the rootless extras, `newuidmap` (package `uidmap`) and a systemd user session (package `dbus-user-session`). On Debian and Ubuntu, setup installs `mise` from its apt repository.
 - macOS: OrbStack, Colima or Docker Desktop, running (`docker info` works), with Docker Compose (Colima: `brew install docker-compose`). With Homebrew, setup installs `mise`. The Mac must not sleep, and the user must stay logged in.
-- The SSH user can run `sudo` with no password prompt (Linux). The client uses `ssh <target> <command>` with no terminal.
+- The SSH user can run `sudo` with no password prompt (Linux).
 
 Setup checks these and prints an install link for each missing one. It does not install Docker.
 
@@ -39,9 +36,11 @@ The command goes to `~/.local/bin/autopilot`. If the install prints that `~/.loc
 
 ## 3. Run the wizard
 
-If `autopilot --help` lists `setup`, ask the user to run `autopilot setup` in their own terminal (user). It is interactive. It uses the default host of the hosts file if there is one, and else asks for the host. It saves the host under the host part of its SSH target. If that name is not valid (for example for `user@[fe80::1]`), it stops before it changes anything: ask the user to pass `--name <name>`. It asks for the owner, the repo and the Claude token. It asks if the agents can change GitHub Actions workflows (default: yes; see step 4). It does steps 4 to 8. You can run it again safely, because it fixes only what is missing. Then go to step 9 and check each result there.
+Ask the user to run `autopilot setup` in their own terminal (user). It is interactive. It uses the default host of the hosts file if there is one, and else asks for the host. It saves the host under the host part of its SSH target. If that name is not valid (for example for `user@[fe80::1]`), it stops before it changes anything: ask the user to pass `--name <name>`.
 
-If `setup` is not listed, or it stops on a step, do steps 4 to 8.
+The wizard does steps 4 to 7: it installs the host, signs it in to GitHub (the user types a code on GitHub and installs the App), signs Claude Code in on the host (the user pastes the token of `claude setup-token`), and watches the user's account. At the end, it runs `autopilot doctor`. You can run it again safely, because it fixes only what is missing. Then go to step 8.
+
+If `setup` stops on a step, do that step and the next ones by hand.
 
 ### Without prompts
 
@@ -50,18 +49,28 @@ Put the answers in a file ([schema](../../../schema/setup.schema.json)), then ru
 ```json
 {
 	"$schema": "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/setup.schema.json",
-	"app_id": 123456,
 	"host": "user@my-host",
-	"allow": ["octocat/app"],
 	"alias": "ap"
 }
 ```
 
-GitHub needs a click in the browser to create an App, so run `autopilot setup` once with prompts first. For an App that you already have, set `app_key` to the path of its `.pem` file. Set `workflows` to `false` if the agents must not change GitHub Actions workflows. Give the Claude token in `CLAUDE_CODE_OAUTH_TOKEN`. The file never holds a secret value.
+The GitHub sign-in still needs the user in the browser: setup prints the code and waits. Give the Claude token in `CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token` on any machine. The file never holds a secret value.
 
-## 4. GitHub App
+## 4. GitHub
 
-`autopilot setup` (user) creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, answer no to the Workflows question.
+With the shared App, the host signs in to GitHub as the user (user):
+
+```sh
+autopilot github login
+```
+
+It prints a code and opens `https://github.com/login/device`. The user types the code and approves autopilot. Then, if the App is not installed on the user's account, the command opens its install page: install it on "All repositories", or on the repos that autopilot may work on. The token stays on the host, in `/var/lib/autopilot/github-token` (Linux) or `~/.autopilot/state/github-token` (macOS). The host renews it by itself. After 6 months without a renewal, run `autopilot github login` again.
+
+The first sign-in makes the user the owner, and the host watches the user's whole account. Pull requests and comments show the user's name, and GitHub marks them as made through the App. autopilot does not ask the user to review their own pull requests: GitHub does not allow it. Merge them yourself when they wait for a review.
+
+### Own GitHub App
+
+Use an own App for a bot identity (`<name>[bot]`), or for an organization that does not allow the shared App. Run `autopilot setup --own-app` (user). It creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, answer no to the Workflows question. A setup file with `app_id` (and `app_key`, the path of its `.pem` file) uses an App that you already have.
 
 Otherwise, the user creates it by hand at GitHub > Settings > Developer settings > GitHub Apps > New GitHub App:
 
@@ -81,27 +90,34 @@ Without the Workflows permission, autopilot does not change files in `.github/wo
 
 The host sees the permission at the next job.
 
-## 5. Host secrets
+## 5. Claude Code
 
-The host reads two secrets when it starts: the App key and the Claude token. They are files on the host, and `autopilot hosts add` writes them in step 6. Before step 6, the user runs `claude setup-token` (user) on any machine with Claude Code. It prints a token. The user pastes it at the hidden prompt of step 6, or sets it in `CLAUDE_CODE_OAUTH_TOKEN`. Then go to step 6.
+The agents use the user's Claude account. The user signs it in on the host (user):
+
+```sh
+autopilot login
+```
+
+It runs `claude setup-token` on the host, in the user's terminal (over `ssh -t`). The user opens the link that it prints, signs in, pastes the code back, and then pastes the token that it prints at the hidden prompt. The token goes to `claude-token` in the secrets folder of the host, and the service restarts. To replace a wrong or expired token, run `autopilot login` again.
 
 ## 6. Host
 
-The user runs it (user), because it can ask for the Claude token at a hidden prompt:
+`autopilot setup` does this step. By hand (user):
 
 ```sh
-autopilot hosts add pi user@my-host --owner <login> --app-id <id>
-autopilot hosts add mac local --owner <login> --app-id <id>      # this machine
+autopilot hosts add pi user@my-host                                  # the shared App
+autopilot hosts add mac local                                        # this machine
+autopilot hosts add pi user@my-host --owner <login> --app-id <id>    # an own App
 ```
 
 It writes `host.json` if the host has none, installs the latest release and starts the service. It pushes each secret that the host does not have, over SSH on stdin:
 
-- The App key, from `--app-key <pem file>`, else from `~/.config/autopilot/app-key.pem`. It checks that the key opens the App first.
-- The Claude token, from `CLAUDE_CODE_OAUTH_TOKEN`, else from a hidden prompt. If Claude Code is on the machine, it offers to run `claude setup-token`.
+- With an own App: the App key, from `--app-key <pem file>`, else from `~/.config/autopilot/app-key.pem`. It checks that the key opens the App first.
+- The Claude token, from `CLAUDE_CODE_OAUTH_TOKEN`, else from a hidden prompt. If Claude Code is on the machine, it offers to run `claude setup-token`. `autopilot login` (step 5) does the same with no Claude Code on the client.
 
-The files are `app-key.pem` and `claude-token` in `/etc/autopilot/secrets` (Linux: owner root, group `autopilot`, mode 640) or in `~/.autopilot/secrets` (macOS: mode 600). `--owner` and `--app-id` are needed only the first time. Run it again to repair a host. Each step checks before it acts, and it does not ask again for a secret that the host has. A re-run keeps a file that exists, so a wrong secret stays on the host. To replace one, for example a wrong Claude token, remove its file (`/etc/autopilot/secrets/claude-token` on Linux, `~/.autopilot/secrets/claude-token` on macOS), then run the same `autopilot hosts add` command again. It asks only for the missing secret, writes it and restarts the service. The host name in claim comments is the short `hostname` of the host.
+The files are `claude-token` (and `app-key.pem` for an own App) in `/etc/autopilot/secrets` (Linux: owner root, group `autopilot`, mode 640) or in `~/.autopilot/secrets` (macOS: mode 600). `--owner` and `--app-id` are for an own App, and only the first time. Without them, the host uses the shared App: run `autopilot github login` (step 4) after it. Run it again to repair a host. Each step checks before it acts, and it does not ask again for a secret that the host has. A re-run keeps a file that exists, so a wrong secret stays on the host. To replace one, for example a wrong Claude token, remove its file (`/etc/autopilot/secrets/claude-token` on Linux, `~/.autopilot/secrets/claude-token` on macOS), then run the same `autopilot hosts add` command again. It asks only for the missing secret, writes it and restarts the service. The host name in claim comments is the short `hostname` of the host.
 
-`host.json` has one owner. To add an owner, edit `owners` in `host.json` on the host (`/etc/autopilot/host.json` on Linux, `~/.autopilot/host.json` on macOS), then run `autopilot hosts add` again.
+`host.json` has one owner: the signed-in user with the shared App. To add an owner, edit `owners` in `host.json` on the host (`/etc/autopilot/host.json` on Linux, `~/.autopilot/host.json` on macOS), then run `autopilot hosts add` again.
 
 At the end, `hosts add` saves the host in `~/.config/autopilot/hosts.json`. The first host that you add becomes the default host, so the next commands act on it. Check it with `autopilot hosts`. To act on another host, pass `--host <name>`, or make it the default with `autopilot hosts default <name>`. The hosts file is `~/.config/autopilot/hosts.json`, or `$XDG_CONFIG_HOME/autopilot/hosts.json`.
 
@@ -113,18 +129,22 @@ How the client finds and reaches a host:
 - A command that the user types on a host that has a hosts file acts on that file's default host. Tell the user to pass `--host local` to act on the host itself.
 - An old client sends no `--host=` to a macOS host. A macOS host that has a hosts file then forwards the command again. Update the client with `autopilot update`.
 
-## 7. Watch the repo
+## 7. Watch more repos
+
+With the shared App, the host already watches the user's account. Add an organization or a single repo:
 
 ```sh
 autopilot watch example-org/app      # one repo
 autopilot watch example-org          # every repo of an account
 ```
 
-If the App is not installed on that account, the command prints the install page and opens it. The user installs the App on the repo there. You can run `autopilot watch` again safely. `autopilot init` in step 8 also watches the repo.
+If the App is not installed on that account, the command prints the install page and opens it. The user installs the App on the repo there. You can run `autopilot watch` again safely.
 
 ## 8. Onboard the repo
 
-`init` clones the repo itself, so no checkout is necessary. Its agent runs in Docker on the user's machine, so it needs the Claude token: from `CLAUDE_CODE_OAUTH_TOKEN`, else from a hidden prompt (user).
+The simplest way: the user writes an issue in the repo and adds the `autopilot` label. A repo with no `.github/autopilot.json` gets a "Set up autopilot" pull request from the host first. For an empty repo, the issue says what to build, for example "A 2D platformer in Godot 4". Read the pull request with the user, then merge it. The issue then continues.
+
+`autopilot init` does the same from the user's machine, with more control. It needs Docker on that machine. `init` clones the repo itself, so no checkout is necessary. Its agent runs in Docker on the user's machine, so it needs the Claude token: from `CLAUDE_CODE_OAUTH_TOKEN`, else from a hidden prompt (user).
 
 ```sh
 autopilot init --repo example-org/app
@@ -152,13 +172,14 @@ The service is `active` (Linux) or `running` (macOS), and `watch` lists the repo
 
 A role can use OpenCode instead of Claude Code. OpenCode uses a provider API key. A Claude subscription does not work with OpenCode.
 
-1. Add the key to the host. Use the name of the env var that OpenCode reads:
+1. Add the key to the host (user):
 
    ```sh
-   OPENAI_API_KEY=<key> autopilot hosts add <name> <ssh-target> --api-key OPENAI_API_KEY
+   autopilot login opencode                            # asks which provider, then the key
+   autopilot login opencode --api-key OPENAI_API_KEY   # or name the env var that OpenCode reads
    ```
 
-   The command adds `"OPENAI_API_KEY": "file:openai_api_key"` to `secrets.api_keys` in `host.json`. It writes the key to the secrets folder of the host and restarts the service. If you do not set the env var, the command asks for the key with a hidden prompt. Repeat `--api-key` for more keys.
+   The command adds `"OPENAI_API_KEY": "file:openai_api_key"` to `secrets.api_keys` in `host.json`. It writes the key to the secrets folder of the host and restarts the service. It reads the key from the env var of that name, else from a hidden prompt.
 2. In `.github/autopilot.json`, set the harness of the role:
 
    ```json
@@ -171,4 +192,4 @@ You trust the repo with the API key in the same way as with the Claude token. Th
 
 ## Several hosts
 
-Run step 6 for each host, with its own name. Pass `--host <name>` to act on a host that is not the default. Hosts can watch the same repos. The oldest claim comment on an issue decides which host works on it.
+Run `autopilot setup --host <ssh-target> --name <name>` for each host, or steps 4 to 6 by hand. Pass `--host <name>` to act on a host that is not the default. Hosts can watch the same repos. The oldest claim comment on an issue decides which host works on it.

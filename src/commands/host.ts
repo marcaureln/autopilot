@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -107,6 +107,13 @@ export async function update(path: string, version: string | undefined): Promise
 }
 
 const launchdJob = (): string => `gui/${process.getuid?.()}/${SERVICE}`;
+
+// `sudo autopilot` runs as root, but the service uses the rootless Docker of its own user.
+// A root client can use that socket.
+export function useServiceDocker(host: Host): void {
+  if (LOCAL_LAYOUT.os !== "linux" || process.getuid?.() !== 0 || host.docker === "rootful") return;
+  process.env.DOCKER_HOST ??= `unix:///run/user/${execFileSync("id", ["-u", "autopilot"], { encoding: "utf8" }).trim()}/docker.sock`;
+}
 
 export function restartService(): void {
   const [program, args]: [string, string[]] = LOCAL_LAYOUT.os === "linux" ? ["systemctl", ["restart", SERVICE]] : ["launchctl", ["kickstart", "-k", launchdJob()]];

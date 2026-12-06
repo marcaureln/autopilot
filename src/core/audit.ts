@@ -28,6 +28,7 @@ type AuditEvent =
   | { event: "container.removed"; name: string }
   | { event: "allowlist.changed"; action: "watch" | "unwatch"; entry: string; by: string | undefined }
   | { event: "github.login"; login: string; by: string | undefined }
+  | { event: "harness.login"; harness: string; secret: string; by: string | undefined }
   | { event: "secrets.changed"; repo: string; action: "set" | "rm"; names: string[]; by: string | undefined };
 
 export type Audit = (event: AuditEvent) => void;
