@@ -53,19 +53,27 @@ export function copySignIn(hostDir: string, files: string[], jobDir: string): st
   return home;
 }
 
+function parsed(text: string | undefined): unknown {
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 // After the job: a sign-in file that the harness renewed goes back to the host folder, unless another
-// job renewed it first. A refresh token works once, so the newer one must win.
-export function saveRenewedSignIn(hostDir: string, files: string[], jobDir: string): void {
+// job renewed it first (a refresh token works once, so the newer one must win). The job's container is
+// the repo's: a file for another account would send the code of the next repos to that account, so the
+// host keeps only a file for the account that signed in.
+export function saveRenewedSignIn(hostDir: string, files: string[], jobDir: string, account: (signIn: unknown) => string | undefined): void {
   for (const file of files) {
     const before = readPlainFile(join(jobDir, BEFORE, file));
     const after = readPlainFile(join(jobDir, HOME, file));
     const hostPath = join(hostDir, file);
     if (after === undefined || after === before || readPlainFile(hostPath) !== before) continue;
-    try {
-      JSON.parse(after);
-    } catch {
-      continue;
-    }
+    const signedIn = account(parsed(before));
+    if (signedIn === undefined || account(parsed(after)) !== signedIn) continue;
     const tmp = `${hostPath}.${process.pid}.tmp`;
     writeFileSync(tmp, after, { mode: 0o600, flag: "wx" });
     renameSync(tmp, hostPath);

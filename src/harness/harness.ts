@@ -20,7 +20,7 @@ export const HARNESSES: Record<Agent["harness"], Harness> = { claude, opencode, 
 export const harnessName = (harness: Harness): string => basename(harness.dockerDir);
 
 function keepRenewedSignIn(harness: Harness, jobDir: string): void {
-  if (harness.login.kind === "auth-dir") saveRenewedSignIn(authDir(harnessName(harness)), harness.login.files, jobDir);
+  if (harness.login.kind === "auth-dir") saveRenewedSignIn(authDir(harnessName(harness)), harness.login.files, jobDir, harness.login.account);
 }
 
 export async function agentImage(harness: Harness): Promise<string> {

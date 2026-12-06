@@ -11,8 +11,9 @@ type HarnessLogin =
   | { kind: "api-key"; names: string[] }
   // Runs the command in the agent image, with the person's terminal and a host folder mounted at `dir`,
   // where the harness keeps its sign-in `files`. Jobs get a copy of them (see auth-dir.ts).
-  // `names`: the API keys that work instead of the sign-in.
-  | { kind: "auth-dir"; command: string[]; dir: string; files: string[]; names: string[] };
+  // `names`: the API keys that work instead of the sign-in. `account` reads the account of a sign-in
+  // file, or undefined when it cannot: the host keeps a renewed file only for the same account.
+  | { kind: "auth-dir"; command: string[]; dir: string; files: string[]; names: string[]; account(signIn: unknown): string | undefined };
 
 export type Harness = {
   login: HarnessLogin;
