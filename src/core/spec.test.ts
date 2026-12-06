@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { foldSections, forAPerson, isApproved, latestSpec, ownerReplyAfter, plannedPaths, renderSpecComment, specGate, specMissingLabel, specPlannerRisk, type Comment } from "./spec.ts";
+import { foldSections, forAPerson, isApproved, isHostComment, latestSpec, ownerReplyAfter, plannedPaths, renderSpecComment, specGate, specMissingLabel, specPlannerRisk, type Comment } from "./spec.ts";
 import type { PlannerResult } from "./planner-result.ts";
 
 const BOT = "autopilot[bot]";
@@ -76,8 +76,40 @@ test("latestSpec finds the last spec comment by the bot", () => {
 test("ownerReplyAfter ignores non-owners and comments before the spec", () => {
   const spec = latestSpec(thread, BOT);
   assert.ok(spec);
-  assert.equal(ownerReplyAfter(thread, OWNERS, spec)?.id, 4);
-  assert.equal(ownerReplyAfter(thread.slice(0, 3), OWNERS, spec), undefined);
+  assert.equal(ownerReplyAfter(thread, OWNERS, BOT, spec)?.id, 4);
+  assert.equal(ownerReplyAfter(thread.slice(0, 3), OWNERS, BOT, spec), undefined);
+});
+
+// With the shared App, the host acts as the owner, so its comments have the owner's login.
+const OWNER = "marcaureln";
+const ownThread = [
+  comment(1, OWNER, "Please do it", 1),
+  comment(2, OWNER, questions, 2),
+  comment(3, OWNER, "<!-- autopilot:blocked -->\nautopilot stopped: no", 3),
+  comment(4, OWNER, "Only v* tags", 4),
+];
+
+const hostCommentCases: { name: string; comment: Comment; actor: string; expected: boolean }[] = [
+  { name: "the App's bot with a marker", comment: comment(1, BOT, questions, 1), actor: BOT, expected: true },
+  { name: "the owner as the actor, with a marker", comment: comment(1, OWNER, questions, 1), actor: OWNER, expected: true },
+  { name: "the owner as the actor, with no marker", comment: comment(1, OWNER, "Only v* tags", 1), actor: OWNER, expected: false },
+  { name: "a marker after other text", comment: comment(1, OWNER, `hi\n${questions}`, 1), actor: OWNER, expected: false },
+  { name: "another account with a marker", comment: comment(1, "stranger", questions, 1), actor: OWNER, expected: false },
+];
+
+for (const { name, comment: candidate, actor, expected } of hostCommentCases) {
+  test(`host comment: ${name}`, () => {
+    assert.equal(isHostComment(candidate, actor), expected);
+  });
+}
+
+test("as the owner, the host finds its spec and the owner's reply, not its own comments", () => {
+  const spec = latestSpec(ownThread, OWNER);
+  assert.equal(spec?.id, 2);
+  assert.ok(spec);
+  assert.equal(ownerReplyAfter(ownThread, [OWNER], OWNER, spec)?.id, 4);
+  assert.equal(ownerReplyAfter(ownThread.slice(0, 3), [OWNER], OWNER, spec), undefined);
+  assert.equal(latestSpec([comment(5, OWNER, `Copy: ${questions}`, 5)], OWNER), undefined);
 });
 
 const missingLabelCases: { name: string; comments: Comment[]; labeledAt: string; expected: number | undefined }[] = [
@@ -86,11 +118,12 @@ const missingLabelCases: { name: string; comments: Comment[]; labeledAt: string;
   { name: "spec from before the label was added again", comments: [comment(2, BOT, go, 2)], labeledAt: "2026-11-15T10:03:00Z", expected: undefined },
   { name: "an owner replied after the spec", comments: thread, labeledAt: "2026-11-15T10:00:00Z", expected: undefined },
   { name: "a non-owner reply does not count", comments: thread.slice(0, 3), labeledAt: "2026-11-15T10:00:00Z", expected: 2 },
+  { name: "as the owner, a host comment after the spec is not a reply", comments: ownThread.slice(0, 3), labeledAt: "2026-11-15T10:00:00Z", expected: 2 },
 ];
 
 for (const { name, comments, labeledAt, expected } of missingLabelCases) {
   test(`specMissingLabel: ${name}`, () => {
-    assert.equal(specMissingLabel(comments, BOT, OWNERS, labeledAt)?.id, expected);
+    assert.equal(specMissingLabel(comments, comments.some((c) => c.author === BOT) ? BOT : OWNER, OWNERS, labeledAt)?.id, expected);
   });
 }
 

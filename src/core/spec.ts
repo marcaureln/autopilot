@@ -87,22 +87,28 @@ export function isApproved(body: string): boolean {
   return isTicked(body, CHECKBOX);
 }
 
-export function latestSpec(comments: Comment[], botLogin: string): Comment | undefined {
-  return comments.findLast((comment) => comment.author === botLogin && specGate(comment.body) !== undefined);
+// Every comment of the host starts with an autopilot marker. With the shared App the host acts as the
+// owner who signed in, so the author alone does not tell a host comment from an owner's reply.
+export function isHostComment(comment: Comment, actor: string): boolean {
+  return comment.author === actor && comment.body.startsWith("<!-- autopilot");
+}
+
+export function latestSpec(comments: Comment[], actor: string): Comment | undefined {
+  return comments.findLast((comment) => isHostComment(comment, actor) && specGate(comment.body) !== undefined);
 }
 
 function after(a: string, b: string): boolean {
   return Date.parse(a) > Date.parse(b);
 }
 
-export function ownerReplyAfter(comments: Comment[], owners: string[], spec: Comment): Comment | undefined {
-  return comments.find((comment) => owners.includes(comment.author) && after(comment.createdAt, spec.createdAt));
+export function ownerReplyAfter(comments: Comment[], owners: string[], actor: string, spec: Comment): Comment | undefined {
+  return comments.find((comment) => owners.includes(comment.author) && !isHostComment(comment, actor) && after(comment.createdAt, spec.createdAt));
 }
 
 // A spec posted for this run of the trigger label, with no owner reply after it (a reply starts a new spec).
-export function specMissingLabel(comments: Comment[], botLogin: string, owners: string[], labeledAt: string): Comment | undefined {
-  const spec = latestSpec(comments, botLogin);
-  if (!spec || !after(spec.createdAt, labeledAt) || ownerReplyAfter(comments, owners, spec)) return undefined;
+export function specMissingLabel(comments: Comment[], actor: string, owners: string[], labeledAt: string): Comment | undefined {
+  const spec = latestSpec(comments, actor);
+  if (!spec || !after(spec.createdAt, labeledAt) || ownerReplyAfter(comments, owners, actor, spec)) return undefined;
   return spec;
 }
 

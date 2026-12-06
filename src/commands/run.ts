@@ -15,7 +15,7 @@ import { ANY_TIME, branchName, fixVerdict, headVerdict, issuePhase, latestPull, 
 import type { PlannerJob } from "../core/planner.ts";
 import type { PlannerResult } from "../core/planner-result.ts";
 import { ONBOARDING_BRANCH, type Repo } from "../core/repo.ts";
-import { isApproved, isTicked, latestSpec, type Comment, ownerReplyAfter, renderSpecComment, specMissingLabel } from "../core/spec.ts";
+import { isApproved, isHostComment, isTicked, latestSpec, type Comment, ownerReplyAfter, renderSpecComment, specMissingLabel } from "../core/spec.ts";
 import { isOwnerTick, isVouched, onlyOwnersEdited, trustedSpec, trustedThread, type TrustedSpec } from "../core/trust.ts";
 import { doneLabels, LABELS, labelsFor, migrateLabels, stateLabel, stateOf, transition, TRIGGER_LABEL, type Event, type IssueState, type State } from "../core/state.ts";
 
@@ -120,7 +120,7 @@ function blockedComment(message: string): string {
 // times have whole seconds, so a comment from the same second as the retry is the new one.
 async function retryTicked(loop: Loop, repoGitHub: RepoGitHub, issue: Issue, key: string, bot: string): Promise<boolean> {
   const comments = await repoGitHub.listComments(issue.number);
-  const blocked = comments.findLast((comment) => comment.author === bot && comment.body.startsWith(BLOCKED_MARKER));
+  const blocked = comments.findLast((comment) => isHostComment(comment, bot) && comment.body.startsWith(BLOCKED_MARKER));
   if (!blocked || !isTicked(blocked.body, RETRY_CHECKBOX)) return false;
   const lastRetry = await repoGitHub.lastUnlabeled(issue.number, stateLabel("blocked"), [...loop.host.owners, bot]);
   if (lastRetry !== undefined && Date.parse(blocked.createdAt) < Date.parse(lastRetry)) return false;
@@ -204,7 +204,7 @@ async function reconcile(loop: Loop, ctx: RepoContext, issue: Issue): Promise<vo
     const spec = latestSpec(comments, bot);
 
     if (current === "needs-info") {
-      const reply = spec && ownerReplyAfter(comments, host.owners, spec);
+      const reply = spec && ownerReplyAfter(comments, host.owners, bot, spec);
       if (!spec || !reply) return log(key, `${key}: ${current}`);
       // Hidden before the label change: after a crash in between, the reply is still newer than the spec, so the next loop retries.
       await repoGitHub.minimizeOutdated(spec.nodeId);
@@ -230,7 +230,7 @@ async function reconcile(loop: Loop, ctx: RepoContext, issue: Issue): Promise<vo
       const names = error.names.map((name) => `\`${name}\``).join(", ");
       await repoGitHub.postComment(
         issue.number,
-        `The builder needs secrets that the checks do not get: ${names}. In a checkout of this repo, run \`autopilot secrets set <NAME>\` for each one, then reply here.`,
+        `<!-- autopilot:needs-secrets -->\nThe builder needs secrets that the checks do not get: ${names}. In a checkout of this repo, run \`autopilot secrets set <NAME>\` for each one, then reply here.`,
       );
       return;
     }
@@ -352,7 +352,7 @@ async function onboard(job: Working, retryAt: string): Promise<void> {
   async function waitForMerge(pull: number): Promise<void> {
     loop.log(key, `${key}: waits for the merge of the onboarding pull request #${pull}`);
     const marker = onboardingMarker(pull);
-    if (job.comments.some((comment) => comment.author === ctx.bot && comment.body.startsWith(marker))) return;
+    if (job.comments.some((comment) => isHostComment(comment, ctx.bot) && comment.body.startsWith(marker))) return;
     await repoGitHub.postComment(issue.number, `${marker}\nThis repo has no \`${CONFIG_PATH}\`. Pull request #${pull} sets it up. Review it and merge it: the work on this issue then starts.`);
   }
 
@@ -578,13 +578,13 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
   const required = config.verify.required;
   const verify = verifySource(job, config, pull, retryAt);
   const sha = pull.head.sha;
-  // An owner's comment after the last comment of the bot asks for a change, for example "resolve the
+  // An owner's comment after the last comment of the host asks for a change, for example "resolve the
   // conflicts". The builder builds the spec again on the base branch, with the comment in its thread.
   // Only on the default branch: anyone with write access can change the base of a pull request.
-  const lastOfBot = job.comments.findLast((comment) => comment.author === ctx.bot);
-  if (lastOfBot && ownerReplyAfter(job.comments, loop.host.owners, lastOfBot) && pull.base === (await repoGitHub.defaultBranch())) {
+  const lastOfHost = job.comments.findLast((comment) => isHostComment(comment, ctx.bot));
+  if (lastOfHost && ownerReplyAfter(job.comments, loop.host.owners, ctx.bot, lastOfHost) && pull.base === (await repoGitHub.defaultBranch())) {
     if (await rebuildPull(job, config, pull, sha, (await currentSpec())?.plannedFiles ?? [], "an owner commented")) {
-      await repoGitHub.postComment(issue.number, `autopilot built pull request #${pull.number} again on \`${pull.base}\`, with the comments above.`);
+      await repoGitHub.postComment(issue.number, `<!-- autopilot:rebuilt pr=${pull.number} -->\nautopilot built pull request #${pull.number} again on \`${pull.base}\`, with the comments above.`);
     }
     return;
   }
@@ -632,7 +632,7 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
   }
 
   const marker = reviewMarker(pull.number, sha);
-  if (job.comments.some((comment) => comment.author === ctx.bot && comment.body.startsWith(marker))) {
+  if (job.comments.some((comment) => isHostComment(comment, ctx.bot) && comment.body.startsWith(marker))) {
     return loop.log(key, `${key}: pull request #${pull.number} waits for a review`);
   }
   const spec = await currentSpec();
