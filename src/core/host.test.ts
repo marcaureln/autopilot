@@ -38,7 +38,7 @@ test("a host file with 1Password references says how to move to files", () => {
 });
 
 const modeCases: { name: string; host: object; valid: boolean }[] = [
-  { name: "the shared App: no app_id, no App key, owners still empty", host: { secrets: { claude_token: "file:claude-token" }, owners: [], allow: [] }, valid: true },
+  { name: "the autopilot App: no app_id, no App key, owners still empty", host: { secrets: { claude_token: "file:claude-token" }, owners: [], allow: [] }, valid: true },
   { name: "an own App with its key", host: { app_id: 1, secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" }, owners: ["me"], allow: [] }, valid: true },
   { name: "an own App without its key", host: { app_id: 1, secrets: { claude_token: "file:claude-token" }, owners: ["me"], allow: [] }, valid: false },
   { name: "an own App with no owner", host: { app_id: 1, secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" }, owners: [], allow: [] }, valid: false },
@@ -52,7 +52,7 @@ for (const { name, host, valid } of modeCases) {
   });
 }
 
-test("the shared App has no App key file to push", () => {
+test("the autopilot App has no App key file to push", () => {
   assert.deepEqual(hostSecretFiles({ claude_token: "file:claude-token" }, LINUX), [{ secret: "claude_token", path: "/etc/autopilot/secrets/claude-token" }]);
 });
 

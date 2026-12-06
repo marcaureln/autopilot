@@ -7,7 +7,7 @@ import { LOCAL_LAYOUT, type Layout } from "./layout.ts";
 export type Host = {
   $schema?: string;
   name: string;
-  // Absent: the shared App, with the user token of autopilot github login.
+  // Absent: the autopilot App, with the user token of autopilot github login.
   app_id?: number;
   secrets: { app_key?: string; claude_token: string; api_keys?: Record<string, string> };
   owners: string[];

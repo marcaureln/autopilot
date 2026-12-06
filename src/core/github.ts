@@ -557,7 +557,7 @@ type UserInstallation = { id: number; account: string; workflows: boolean };
 
 export type TokenSource = { token(): Promise<string> };
 
-// The shared App: one user token for every installation that the user can reach. GitHub limits the
+// The autopilot App: one user token for every installation that the user can reach. GitHub limits the
 // token to the repos where the App is installed and the user has access, so `installationId` only
 // picks which repos a call lists.
 export function createUserGitHub({ tokens, slug }: { tokens: TokenSource; slug: string }): GitHub {

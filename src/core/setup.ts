@@ -33,7 +33,7 @@ export function parseSetupConfig(text: string, source: string): SetupConfig {
 export const TOOLS = ["git", "ssh", "mise", "gh"] as const;
 export type Tool = (typeof TOOLS)[number];
 
-// gh creates an own App and reads its owner. The shared App needs no gh.
+// gh creates an own App and reads its owner. The autopilot App needs no gh.
 export function requiredTools(ownApp: boolean): Tool[] {
   return TOOLS.filter((tool) => tool !== "gh" || ownApp);
 }

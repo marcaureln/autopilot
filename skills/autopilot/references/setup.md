@@ -1,6 +1,6 @@
 # Set up autopilot
 
-By default, the host uses the shared autopilot App. The user signs the host in to GitHub with a code, and the host acts as the user. Each person keeps their own host, their own Claude sign-in and their own secrets. To use an App of their own instead, see "Own GitHub App" in step 4.
+By default, the host uses the autopilot GitHub App. The user signs the host in to GitHub with a code, and the host acts as the user. Each person keeps their own host, their own Claude sign-in and their own secrets. To use an App of their own instead, see "Your own GitHub App" in step 4.
 
 Ask the user for these values before you start. Do not guess them:
 
@@ -14,7 +14,7 @@ The agent can run the commands that print no secret. The user runs each command 
 On the user's machine (the client):
 
 - `mise`, `curl`, `tar` for the install. `git` and `ssh`.
-- Nothing else. The client needs no Docker, no Claude Code and no `gh`. Only an own App (step 4) needs `gh`, signed in as the owner (`gh auth status`).
+- Nothing else. The client needs no Docker, no Claude Code and no `gh`. Only your own GitHub App (step 4) needs `gh`, signed in as the owner (`gh auth status`).
 - A Claude Pro or Max account. The user signs it in on the host, in step 5.
 
 On the host:
@@ -58,7 +58,7 @@ The GitHub sign-in still needs the user in the browser. Setup prints the code an
 
 ## 4. GitHub
 
-With the shared App, the host signs in to GitHub as the user (user):
+With the autopilot GitHub App, the host signs in to GitHub as the user (user):
 
 ```sh
 autopilot github login
@@ -68,9 +68,9 @@ It prints a code and opens `https://github.com/login/device`. The user types the
 
 The first sign-in makes the user the owner, and the host watches the user's whole account. Pull requests and comments show the user's name, and GitHub marks them as made through the App. autopilot does not ask the user to review their own pull requests: GitHub does not allow it. Merge them yourself when they wait for a review.
 
-### Own GitHub App
+### Your own GitHub App
 
-Use an own App for a bot identity (`<name>[bot]`), or for an organization that does not allow the shared App. Run `autopilot setup --own-app` (user). It creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, answer no to the Workflows question. A setup file with `app_id` (and `app_key`, the path of its `.pem` file) uses an App that you already have.
+Use your own GitHub App for a bot identity (`<name>[bot]`), or for an organization that does not allow the autopilot GitHub App. Run `autopilot setup --own-app` (user). It creates the App through GitHub's manifest flow and saves its key in `~/.config/autopilot/app-key.pem` (mode 600). `autopilot hosts add` pushes the key from there. The App gets the Workflows permission, so the agents can change files in `.github/workflows/`. A person still reviews each such pull request. To create the App without this permission, answer no to the Workflows question. A setup file with `app_id` (and `app_key`, the path of its `.pem` file) uses an App that you already have.
 
 Otherwise, the user creates it by hand at GitHub > Settings > Developer settings > GitHub Apps > New GitHub App:
 
@@ -105,19 +105,19 @@ It runs `claude setup-token` on the host, in the user's terminal (over `ssh -t`)
 `autopilot setup` does this step. By hand (user):
 
 ```sh
-autopilot hosts add pi user@my-host                                  # the shared App
+autopilot hosts add pi user@my-host                                  # the autopilot GitHub App
 autopilot hosts add mac local                                        # this machine
-autopilot hosts add pi user@my-host --owner <login> --app-id <id>    # an own App
+autopilot hosts add pi user@my-host --owner <login> --app-id <id>    # your own GitHub App
 ```
 
 It writes `host.json` if the host has none, installs the latest release and starts the service. It pushes each secret that the host does not have, over SSH on stdin:
 
-- With an own App, the App key, from `--app-key <pem file>`, else from `~/.config/autopilot/app-key.pem`. It checks that the key opens the App first.
+- With your own GitHub App, the App key, from `--app-key <pem file>`, else from `~/.config/autopilot/app-key.pem`. It checks that the key opens the App first.
 - The Claude token, from `CLAUDE_CODE_OAUTH_TOKEN`, else from a hidden prompt. If Claude Code is on the machine, it offers to run `claude setup-token`. `autopilot login` (step 5) does the same with no Claude Code on the client.
 
-The files are `claude-token` (and `app-key.pem` for an own App) in `/etc/autopilot/secrets` (Linux: owner root, group `autopilot`, mode 640) or in `~/.autopilot/secrets` (macOS: mode 600). `--owner` and `--app-id` are for an own App, and only the first time. Without them, the host uses the shared App: run `autopilot github login` (step 4) after it. Run it again to repair a host. Each step checks before it acts, and it does not ask again for a secret that the host has. A re-run keeps a file that exists, so a wrong secret stays on the host. To replace one, for example a wrong Claude token, remove its file (`/etc/autopilot/secrets/claude-token` on Linux, `~/.autopilot/secrets/claude-token` on macOS), then run the same `autopilot hosts add` command again. It asks only for the missing secret, writes it and restarts the service. The host name in claim comments is the short `hostname` of the host.
+The files are `claude-token` (and `app-key.pem` for your own GitHub App) in `/etc/autopilot/secrets` (Linux: owner root, group `autopilot`, mode 640) or in `~/.autopilot/secrets` (macOS: mode 600). `--owner` and `--app-id` are for your own GitHub App, and only the first time. Without them, the host uses the autopilot GitHub App: run `autopilot github login` (step 4) after it. Run it again to repair a host. Each step checks before it acts, and it does not ask again for a secret that the host has. A re-run keeps a file that exists, so a wrong secret stays on the host. To replace one, for example a wrong Claude token, remove its file (`/etc/autopilot/secrets/claude-token` on Linux, `~/.autopilot/secrets/claude-token` on macOS), then run the same `autopilot hosts add` command again. It asks only for the missing secret, writes it and restarts the service. The host name in claim comments is the short `hostname` of the host.
 
-With the shared App, `host.json` has one owner, the user who signed in. To add an owner, edit `owners` in `host.json` on the host (`/etc/autopilot/host.json` on Linux, `~/.autopilot/host.json` on macOS), then run `autopilot hosts add` again.
+With the autopilot GitHub App, `host.json` has one owner, the user who signed in. To add an owner, edit `owners` in `host.json` on the host (`/etc/autopilot/host.json` on Linux, `~/.autopilot/host.json` on macOS), then run `autopilot hosts add` again.
 
 At the end, `hosts add` saves the host in `~/.config/autopilot/hosts.json`. The first host that you add becomes the default host, so the next commands act on it. Check it with `autopilot hosts`. To act on another host, pass `--host <name>`, or make it the default with `autopilot hosts default <name>`. The hosts file is `~/.config/autopilot/hosts.json`, or `$XDG_CONFIG_HOME/autopilot/hosts.json`.
 
@@ -131,7 +131,7 @@ How the client finds and reaches a host:
 
 ## 7. Watch more repos
 
-With the shared App, the host already watches the user's account. Add an organization or a single repo:
+With the autopilot GitHub App, the host already watches the user's account. Add an organization or a single repo:
 
 ```sh
 autopilot watch example-org/app      # one repo

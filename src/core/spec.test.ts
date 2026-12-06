@@ -80,7 +80,7 @@ test("ownerReplyAfter ignores non-owners and comments before the spec", () => {
   assert.equal(ownerReplyAfter(thread.slice(0, 3), OWNERS, BOT, spec), undefined);
 });
 
-// With the shared App, the host acts as the owner, so its comments have the owner's login.
+// With the autopilot App, the host acts as the owner, so its comments have the owner's login.
 const OWNER = "marcaureln";
 const ownThread = [
   comment(1, OWNER, "Please do it", 1),

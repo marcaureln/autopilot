@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Audit } from "../core/audit.ts";
 import { createUserGitHub } from "../core/github.ts";
-import { deviceLogin, postForm, SHARED_APP, tokenFile, tokenStore, writeTokens } from "../core/github-auth.ts";
+import { deviceLogin, postForm, DEFAULT_APP, tokenFile, tokenStore, writeTokens } from "../core/github-auth.ts";
 import { loadHost } from "../core/host.ts";
 import { restart, writeHost } from "./watch.ts";
 
@@ -17,7 +17,7 @@ export async function githubLogin(hostFile: string, audit: Audit): Promise<void>
     console.log(`open: ${url}`);
   });
   writeTokens(path, tokens);
-  const github = createUserGitHub({ tokens: tokenStore(path), slug: SHARED_APP.slug });
+  const github = createUserGitHub({ tokens: tokenStore(path), slug: DEFAULT_APP.slug });
   const login = await github.appLogin();
   audit({ event: "github.login", login, by: process.env.SUDO_USER });
   console.log(`${host.name} is signed in to GitHub as ${login}`);
@@ -30,7 +30,7 @@ export async function githubLogin(hostFile: string, audit: Audit): Promise<void>
   }
   if ((await github.findInstallation({ owner: login })) === undefined) {
     console.log("Install the App on your account, on All repositories or on the repos that autopilot may work on.");
-    console.log(`open: https://github.com/apps/${SHARED_APP.slug}/installations/new`);
+    console.log(`open: https://github.com/apps/${DEFAULT_APP.slug}/installations/new`);
   }
   restart(hostFile);
 }

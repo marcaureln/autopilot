@@ -171,7 +171,7 @@ function factsOf(state: HostState): HostFacts {
   return { hasHost: state.host !== undefined, missingSecrets: state.missingSecrets, release: state.release, service: state.service };
 }
 
-// own: the own App and the gh login. Without it, the host uses the shared App.
+// own: the own App and the gh login. Without it, the host uses the autopilot App.
 type HostRequest = { target: string; remote: Connection; own: { app: GitHubApp; login: string } | undefined; claudeToken: (() => Promise<string>) | undefined };
 
 async function setUpHost(options: SetupOptions, config: SetupConfig, { target, remote, own, claudeToken }: HostRequest): Promise<Host> {
@@ -208,10 +208,10 @@ async function setUpHost(options: SetupOptions, config: SetupConfig, { target, r
 // The device flow runs on the host: it prints a code and the client opens the GitHub page.
 async function githubOnHost(target: string, remote: Connection): Promise<void> {
   const signedIn = await remote.shell.capture(`${remote.sudo}test -s ${remote.layout.stateDir}/github-token`);
-  if (signedIn.code === 0) return record("GitHub sign-in", "already done", "the host has a sign-in for the shared App");
+  if (signedIn.code === 0) return record("GitHub sign-in", "already done", "the host has a sign-in for the autopilot GitHub App");
   log.step("GitHub: type the code that follows on the page that opens, then install the App on your account.");
   if ((await forward(target, ["github", "login"])) !== 0) throw new Error("the GitHub sign-in did not finish: run autopilot setup again");
-  record("GitHub sign-in", "done", "shared App, the host watches your account");
+  record("GitHub sign-in", "done", "autopilot GitHub App, the host watches your account");
 }
 
 async function claudeOnHost(options: SetupOptions, target: string, remote: Connection): Promise<void> {

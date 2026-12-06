@@ -87,7 +87,7 @@ export function isApproved(body: string): boolean {
   return isTicked(body, CHECKBOX);
 }
 
-// Every comment of the host starts with an autopilot marker. With the shared App the host acts as the
+// Every comment of the host starts with an autopilot marker. With the autopilot App the host acts as the
 // owner who signed in, so the author alone does not tell a host comment from an owner's reply.
 export function isHostComment(comment: Comment, actor: string): boolean {
   return comment.author === actor && comment.body.startsWith("<!-- autopilot");

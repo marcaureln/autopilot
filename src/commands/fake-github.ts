@@ -36,7 +36,7 @@ export type FakeConfig = Record<string, unknown>;
 
 export class FakeRepoGitHub implements RepoGitHub {
   config: FakeConfig | undefined;
-  // The login that the host acts as: the App's bot, or with the shared App the owner who signed in.
+  // The login that the host acts as: the App's bot, or with the autopilot App the owner who signed in.
   actor: string;
   empty = false;
   issues = new Map<number, FakeIssue>();

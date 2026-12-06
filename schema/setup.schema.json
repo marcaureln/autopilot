@@ -64,7 +64,7 @@
       ]
     },
     "own_app": {
-      "description": "Use your own GitHub App (app_id, app_key) instead of the shared autopilot App. Default: false, unless app_id is set or the host already uses an own App.",
+      "description": "Use your own GitHub App (app_id, app_key) instead of the autopilot GitHub App. Default: false, unless app_id is set or the host already uses your own App.",
       "type": "boolean"
     }
   }

@@ -21,7 +21,7 @@
       "maxLength": 35
     },
     "app_id": {
-      "description": "ID of your own GitHub App, whose bot acts for autopilot with the key in secrets.app_key. Without it, the host uses the shared autopilot App and acts as the user who ran autopilot github login.",
+      "description": "ID of your own GitHub App, whose bot acts for autopilot with the key in secrets.app_key. Without it, the host uses the autopilot GitHub App and acts as the user who ran autopilot github login.",
       "type": "integer",
       "minimum": 1
     },
@@ -57,7 +57,7 @@
       }
     },
     "owners": {
-      "description": "GitHub logins allowed to start a job by adding the autopilot label. With the shared App, autopilot github login adds the signed-in user when the list is empty.",
+      "description": "GitHub logins allowed to start a job by adding the autopilot label. With the autopilot GitHub App, autopilot github login adds the signed-in user when the list is empty.",
       "type": "array",
       "uniqueItems": true,
       "items": {

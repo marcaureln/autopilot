@@ -5,7 +5,7 @@ description: This skill should be used to set up and use autopilot, a tool that 
 
 # autopilot
 
-autopilot runs on a host as a service. Each minute, it reads the GitHub issues that have the `autopilot` label in the watched repos. For each issue, a planner agent writes a spec, a builder agent writes the code in a container, checks run, and a gate merges the pull request or asks for a review. GitHub holds all the state: labels, comments, commit statuses and pull requests.
+autopilot runs on a host as a service. Each minute, it reads the GitHub issues that have the `autopilot` label in the watched repos. For each issue, a planner agent writes a spec, a builder agent writes the code in a container, checks run, and a gate merges the pull request or asks for a review. GitHub holds all the state: labels, comments, commit statuses and pull requests. `references/how-it-works.md` explains the loop, the gates, the parts and what autopilot does not do.
 
 The `autopilot` command on the user's machine is only a client. It keeps one file, `~/.config/autopilot/hosts.json`, with a name and an SSH target for each host. That file holds no secret. A command acts on the host of `--host <name | ssh-target>`, else of `AUTOPILOT_HOST`, else on the default host of the file. A name in the file wins over a `Host` alias of the same name in `~/.ssh/config`. The target `local` is the machine that runs the command. `autopilot hosts` shows the hosts and the default.
 
@@ -23,7 +23,7 @@ Before any command, run `autopilot --help` and use only the commands that it lis
 To set up from nothing, read `references/setup.md` and follow it. In short:
 
 1. Install the client: `curl -fsSL https://marcaureln.com/autopilot/install.sh | sh`. It needs `mise`, `curl` and `tar`.
-2. Ask the user to run `autopilot setup` in their terminal. The wizard installs the host, signs it in to GitHub with the shared autopilot App (the user types a code on GitHub and installs the App), signs Claude Code in on the host, and watches the user's account. The host keeps its secrets in files.
+2. Ask the user to run `autopilot setup` in their terminal. The wizard installs the host, signs it in to GitHub with the autopilot GitHub App (the user types a code on GitHub and installs the App), signs Claude Code in on the host, and watches the user's account. The host keeps its secrets in files.
 3. If `setup` stops, do the steps one by one: `autopilot hosts add`, `autopilot github login`, `autopilot login`. `references/setup.md` gives each step.
 4. Check with `autopilot doctor`. Each line must be OK.
 5. Label a first issue. A repo with no config gets an onboarding pull request first. Merge it, and the issue continues.
@@ -226,7 +226,7 @@ autopilot update [--version vX.Y.Z]
 
 ## Agents and checks
 
-- Each role (`planner`, `builder`) uses Claude Code by default. To use OpenCode for a role, set `agents.<role>.harness` to `"opencode"` and the model to `<provider>/<model>` in `.github/autopilot.json`, and give the host a provider API key (`autopilot hosts add --api-key <NAME>`). See "Use OpenCode for a role" in references/setup.md.
+- Each role (`planner`, `builder`) uses Claude Code by default. A role can use OpenCode, pi, Codex or Antigravity: set `agents.<role>.harness` and `agents.<role>.model` in `.github/autopilot.json`, and sign the harness in on the host with `autopilot login <harness>`. See "Use OpenCode for a role" and "Use pi, Codex or Antigravity for a role" in references/setup.md.
 - By default the host runs the checks (`verify.mode` `host`). With `verify.mode` `ci`, the host waits for the repo's own GitHub Actions jobs, and each name in `verify.required` is a job name. Only a success passes.
 
 ## Secrets

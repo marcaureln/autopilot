@@ -133,7 +133,7 @@ export async function missingSecrets(remote: Connection, files: HostSecretFile[]
   return missing;
 }
 
-// Without an App id, the host uses the shared App, and autopilot github login adds the owner.
+// Without an App id, the host uses the autopilot App, and autopilot github login adds the owner.
 function initialHostFile({ name, owner, appId }: { name: string; owner: string | undefined; appId: number | undefined }): Host {
   return {
     $schema: HOST_SCHEMA,

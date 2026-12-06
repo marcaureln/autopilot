@@ -308,7 +308,7 @@ describe("from the builder's pull request to the merge", () => {
     });
   }
 
-  // With the shared App, the host acts as the owner who signed in: its comments have the owner's login.
+  // With the autopilot App, the host acts as the owner who signed in: its comments have the owner's login.
   test("as the owner, the host merges a low risk change and does not take its own comments for a reply", async () => {
     const world = new FakeWorld(HOST_CONFIG, HOST, OWNER);
     const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });

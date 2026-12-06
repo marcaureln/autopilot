@@ -658,7 +658,7 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
     issue.number,
     `${marker}\nPull request #${pull.number} passed every check and waits for a review: ${gate.reasons.join("; ")}.`,
   );
-  // With the shared App, the owner who signed in authored the pull request, and GitHub refuses a review request to its author.
+  // With the autopilot App, the owner who signed in authored the pull request, and GitHub refuses a review request to its author.
   const reviewers = loop.host.owners.filter((owner) => owner !== ctx.bot);
   if (reviewers.length > 0) {
     await repoGitHub.requestReview(pull.number, reviewers).then(

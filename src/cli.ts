@@ -40,15 +40,15 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
   logs [--audit] [--since <time>]
                               Show the service log (default: last 100 lines), or with --audit the audit
                               trail (default: --since 1d)
-  github login                Sign the host in to GitHub as you, for the shared autopilot App. It prints a
+  github login                Sign the host in to GitHub as you, for the autopilot GitHub App. It prints a
                               code and opens the GitHub page where you type it. The token stays on the host
   update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
                               the host, and restart the service
 
 Commands that run on the client:
   setup [--own-app] [--config <file> --yes]
-                              Set up a host in one wizard: install it, sign it in to GitHub with the shared
-                              autopilot App (you type a code on GitHub), sign Claude Code in on the host,
+                              Set up a host in one wizard: install it, sign it in to GitHub with the
+                              autopilot GitHub App (you type a code on GitHub), sign Claude Code in on the host,
                               and watch your account. With no --host, it uses the default host, else it asks.
                               It saves the host in the hosts file, under --name. Run it again to fix what is
                               missing. --own-app creates or reuses your own GitHub App instead (needs gh).

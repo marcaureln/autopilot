@@ -78,7 +78,7 @@ step "secrets folder"
 install -d -m 750 -o root -g "$user" /etc/autopilot/secrets /etc/autopilot/secrets/repos
 
 step "state folder"
-# The service writes here itself: the GitHub sign-in of the shared App, which it renews.
+# The service writes here itself: the GitHub sign-in of the autopilot App, which it renews.
 install -d -m 700 -o "$user" -g "$user" /var/lib/autopilot
 
 step "linger"

@@ -37,7 +37,7 @@ for (const { name, value } of invalidConfigs) {
   });
 }
 
-test("the shared App needs no gh on the client, an own App does", () => {
+test("the autopilot App needs no gh on the client, an own App does", () => {
   assert.deepEqual(requiredTools(false), ["git", "ssh", "mise"]);
   assert.deepEqual(requiredTools(true), ["git", "ssh", "mise", "gh"]);
 });

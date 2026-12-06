@@ -1,5 +1,5 @@
 // How the host signs in to GitHub. Two ways:
-// - The shared App (default): the user signs in once with the device flow, and the host acts as that
+// - The autopilot GitHub App (default): the user signs in once with the device flow, and the host acts as that
 //   user, "via" the App. The flow needs only the App's public client ID, so no secret of the App
 //   ever leaves its owner.
 // - An own App (app_id in host.json): the host acts as the App's bot with the App's private key.
@@ -14,7 +14,7 @@ import type { Host } from "./host.ts";
 import { LOCAL_LAYOUT } from "./layout.ts";
 import { readSecret } from "./secrets.ts";
 
-export const SHARED_APP = { clientId: "Iv23liFadMGZLZENqCCA", slug: "autopilot-swe-agent" } as const;
+export const DEFAULT_APP = { clientId: "Iv23liFadMGZLZENqCCA", slug: "autopilot-swe-agent" } as const;
 
 const DEVICE_URL = "https://github.com/login/device";
 
@@ -52,7 +52,7 @@ export function tokensOf(answer: unknown, now: number): UserTokens | { error: st
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function deviceLogin(post: Post, show: (url: string, code: string) => void, wait: (ms: number) => Promise<unknown> = sleep): Promise<UserTokens> {
-  const start = await post("https://github.com/login/device/code", { client_id: SHARED_APP.clientId });
+  const start = await post("https://github.com/login/device/code", { client_id: DEFAULT_APP.clientId });
   const deviceCode = field(start, "device_code");
   const userCode = field(start, "user_code");
   const expiresIn = field(start, "expires_in");
@@ -64,7 +64,7 @@ export async function deviceLogin(post: Post, show: (url: string, code: string) 
   const deadline = Date.now() + expiresIn * 1000;
   while (Date.now() < deadline) {
     await wait(interval * 1000);
-    const answer = tokensOf(await post(TOKEN_URL, { client_id: SHARED_APP.clientId, device_code: deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }), Date.now());
+    const answer = tokensOf(await post(TOKEN_URL, { client_id: DEFAULT_APP.clientId, device_code: deviceCode, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }), Date.now());
     if (!("error" in answer)) return answer;
     if (answer.error === "authorization_pending") continue;
     // GitHub asks for 5 more seconds between polls each time it says slow_down.
@@ -120,7 +120,7 @@ export function tokenStore(path: string, post: Post = postForm, now: () => numbe
   let refreshing: Promise<string> | undefined;
 
   async function refresh(used: UserTokens): Promise<string> {
-    const answer = tokensOf(await post(TOKEN_URL, { client_id: SHARED_APP.clientId, grant_type: "refresh_token", refresh_token: used.refreshToken }), now());
+    const answer = tokensOf(await post(TOKEN_URL, { client_id: DEFAULT_APP.clientId, grant_type: "refresh_token", refresh_token: used.refreshToken }), now());
     if (!("error" in answer)) {
       writeTokens(path, answer);
       return answer.accessToken;
@@ -146,9 +146,9 @@ export function tokenStore(path: string, post: Post = postForm, now: () => numbe
 
 export const tokenFile = (): string => join(LOCAL_LAYOUT.stateDir, "github-token");
 
-// The claim id of an own App is keyed with the App key. With the shared App, each host keeps a random
+// The claim id of an own App is keyed with the App key. With the autopilot App, each host keeps a random
 // key of its own in the state folder.
-function sharedAppClaimKey(): string {
+function defaultAppClaimKey(): string {
   const path = join(LOCAL_LAYOUT.stateDir, "claim-key");
   if (!existsSync(path)) writeState(path, randomBytes(32).toString("hex"));
   return readFileSync(path, "utf8").trim();
@@ -158,7 +158,7 @@ export type HostGitHub = { github: GitHub; claimId(): string };
 
 export function hostGitHub(host: Host, reason: string, audit: Audit): HostGitHub {
   if (host.app_id === undefined) {
-    return { github: createUserGitHub({ tokens: tokenStore(tokenFile()), slug: SHARED_APP.slug }), claimId: () => claimId(host.name, sharedAppClaimKey()) };
+    return { github: createUserGitHub({ tokens: tokenStore(tokenFile()), slug: DEFAULT_APP.slug }), claimId: () => claimId(host.name, defaultAppClaimKey()) };
   }
   if (host.secrets.app_key === undefined) throw new Error("host.json has an app_id but no secrets.app_key");
   const privateKey = readSecret(host.secrets.app_key, reason, audit);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deviceLogin, SHARED_APP, tokensOf, tokenStore, writeTokens, type Post, type UserTokens } from "./github-auth.ts";
+import { deviceLogin, DEFAULT_APP, tokensOf, tokenStore, writeTokens, type Post, type UserTokens } from "./github-auth.ts";
 
 const NOW = Date.parse("2026-12-06T10:00:00Z");
 const HOUR = 3600 * 1000;
@@ -53,7 +53,7 @@ test("the device flow shows the code, waits while the user is away, slows down w
   assert.deepEqual(shown, ["https://github.com/login/device ABCD-1234"]);
   assert.deepEqual(waits, [5000, 5000, 10000]);
   assert.equal(tokens.accessToken, "ghu_a");
-  assert.deepEqual(calls[0], { url: "https://github.com/login/device/code", form: { client_id: SHARED_APP.clientId } });
+  assert.deepEqual(calls[0], { url: "https://github.com/login/device/code", form: { client_id: DEFAULT_APP.clientId } });
   assert.equal(calls[1]?.form.grant_type, "urn:ietf:params:oauth:grant-type:device_code");
   assert.ok(!("client_secret" in (calls[1]?.form ?? {})), "the device flow sends no client secret");
 });
@@ -88,7 +88,7 @@ test("a token that expires soon is renewed once for concurrent requests, and the
   const store = tokenStore(path, post, () => NOW);
   assert.deepEqual(await Promise.all([store.token(), store.token()]), ["ghu_new", "ghu_new"]);
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0]?.form, { client_id: SHARED_APP.clientId, grant_type: "refresh_token", refresh_token: "ghr_old" });
+  assert.deepEqual(calls[0]?.form, { client_id: DEFAULT_APP.clientId, grant_type: "refresh_token", refresh_token: "ghr_old" });
   assert.equal(JSON.parse(readFileSync(path, "utf8")).refreshToken, "ghr_new");
   assert.equal(statSync(path).mode & 0o777, 0o600);
 });
