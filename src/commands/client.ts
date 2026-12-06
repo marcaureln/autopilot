@@ -1,6 +1,6 @@
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { confirm, isCancel, log, password, text } from "@clack/prompts";
 import type { Audit } from "../core/audit.ts";
@@ -8,9 +8,16 @@ import { CONFIG_DIR } from "../core/config-dir.ts";
 import { createGitHub, type AppInfo } from "../core/github.ts";
 import { addApiKeys, API_KEY_PREFIX, hostSecretFiles, parseHost, secretLabel, type Host, type HostSecret, type HostSecretFile } from "../core/host.ts";
 import { LOCAL_TARGET, RUN_HERE } from "../core/hosts.ts";
-import { connect, installRelease, latestRelease, must, parseTag, SERVICE, type Release, type Connection } from "./host.ts";
+import { RELEASE_TAG } from "../core/setup.ts";
+import { connect, installRelease, latestRelease, must, SERVICE, type Release, type Connection } from "./host.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
+
+// install.sh puts each release in a folder named after its tag. A checkout has no tag.
+export function clientRelease(): string | undefined {
+  const name = basename(realpathSync(CLI_ROOT));
+  return RELEASE_TAG.test(name) ? name : undefined;
+}
 const HOST_SCHEMA = "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/host.schema.json";
 const APP_KEY_SECRET = "file:app-key.pem";
 const CLAUDE_TOKEN_SECRET = "file:claude-token";
@@ -186,7 +193,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
 export type HostSetupOptions = { owner?: string; appId?: number; version?: string; fromCheckout: boolean; apiKeys: string[]; sources: SecretSources };
 
 export async function hostSetup(target: string, options: HostSetupOptions): Promise<HostSecret[]> {
-  const release: Release = options.fromCheckout ? checkoutRelease() : { kind: "github", tag: options.version ? parseTag(options.version) : await latestRelease() };
+  const release: Release = options.fromCheckout ? checkoutRelease() : { kind: "github", tag: options.version ?? clientRelease() ?? (await latestRelease()) };
   const remote = await connect(target);
   const host = await hostFile(remote, options);
   const files = hostSecretFiles(host.secrets, remote.layout);
@@ -222,9 +229,9 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   return missing.map((file) => file.secret);
 }
 
-export async function selfUpdate(version: string | undefined): Promise<void> {
+export async function selfUpdate(): Promise<void> {
   if (existsSync(join(CLI_ROOT, ".git"))) return console.log(`note: this client runs from the checkout ${CLI_ROOT}: update it with git pull`);
-  const tag = version ? parseTag(version) : await latestRelease();
+  const tag = await latestRelease();
   const result = spawnSync("sh", [join(CLI_ROOT, "install.sh"), tag], { stdio: "inherit" });
   if (result.status !== 0) throw new Error(`install.sh ${tag} failed (exit ${result.status})`);
 }

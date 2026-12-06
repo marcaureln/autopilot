@@ -58,21 +58,12 @@ export function diskVerdict(freeBytes: number): Verdict {
   return fail(`the host has ${gib(freeBytes)} of free disk: the images and worktrees need about ${gib(MIN_DISK)}`, "free space on the host, for example with docker image prune --all");
 }
 
-function isNewer(a: string, b: string): boolean {
-  const parts = (tag: string) => tag.slice(1).split(".").map(Number);
-  const [left, right] = [parts(a), parts(b)];
-  for (const [index, value] of left.entries()) {
-    if (value !== right[index]) return value > (right[index] ?? 0);
-  }
-  return false;
-}
-
-export function releaseVerdict(client: string | undefined, host: string, target: string): Verdict {
+export function releaseVerdict(client: string | undefined, host: string): Verdict {
   if (!RELEASE_TAG.test(host)) return ok(`the host runs the checkout build ${host}`);
   if (client === undefined) return ok(`the host runs ${host}, this client runs from a checkout`);
   if (client === host) return ok(host);
   const problem = `this client is ${client}, the host runs ${host}`;
-  return fail(problem, isNewer(host, client) ? `autopilot update --version ${host}` : `autopilot update --host ${target} --version ${client}`);
+  return fail(problem, "autopilot update");
 }
 
 const LOW_QUOTA = 0.1;

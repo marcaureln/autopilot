@@ -42,8 +42,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               trail (default: --since 1d)
   github login                Sign the host in to GitHub as you, for the autopilot GitHub App. It prints a
                               code and opens the GitHub page where you type it. The token stays on the host
-  update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
-                              the host, and restart the service
+  update                      Install the latest release from GitHub on this client, then on the host,
+                              and restart the service. To install an older release, see install.sh
 
 Commands that run on the client:
   setup [--own-app] [--config <file> --yes]
@@ -62,8 +62,9 @@ Commands that run on the client:
                               instead; OpenCode and Antigravity need one. The secret goes to the host only
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
-            [--api-key <NAME>]... [--version <tag> | --from-checkout]
-                              Write host.json if it is missing, install a release (or the current commit),
+            [--api-key <NAME>]... [--from-checkout]
+                              Write host.json if it is missing, install the release of this client (from a
+                              checkout: the latest release, or the current commit with --from-checkout),
                               and push each host secret that the host does not have: the App key (--app-key,
                               else the key that setup saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
                               else a hidden prompt). --api-key adds a provider key for OpenCode to host.json (NAME is the env var,
@@ -125,7 +126,6 @@ const { values, positionals } = parseCommandLine({
     foreground: { type: "boolean", default: false },
     audit: { type: "boolean", default: false },
     since: { type: "string" },
-    version: { type: "string" },
     owner: { type: "string" },
     "app-id": { type: "string" },
     "from-checkout": { type: "boolean", default: false },
@@ -159,7 +159,7 @@ function hostSetupOptions(): HostSetupOptions {
     claude_token: () => readClaudeToken(interactive),
     api_key: (name: string) => readApiKey(name, interactive),
   };
-  return { owner: values.owner, appId, version: values.version, fromCheckout: values["from-checkout"], apiKeys: values["api-key"], sources };
+  return { owner: values.owner, appId, fromCheckout: values["from-checkout"], apiKeys: values["api-key"], sources };
 }
 
 function optionalRepo(): Repo | undefined {
@@ -185,10 +185,9 @@ async function main(): Promise<void> {
   if (HOST_COMMANDS.includes(command) && !(command === "start" && values.foreground)) {
     const target = selectedHost()?.target;
     if (target) {
-      if (command === "update") await selfUpdate(values.version);
+      if (command === "update") await selfUpdate();
       const options = [
         ...(values.since ? ["--since", values.since] : []),
-        ...(values.version ? ["--version", values.version] : []),
         ...(values.remove ? ["--remove"] : []),
         ...(values.audit ? ["--audit"] : []),
       ];
@@ -248,7 +247,7 @@ async function main(): Promise<void> {
       else showLogs(values.since);
       break;
     case "update":
-      await update(hostFile, values.version);
+      await update(hostFile);
       break;
     case "init": {
       await init({ repo: targetRepo(), host: selectedHost()?.target, skills: values.skill, notesFile: values.notes, claudeToken: () => readClaudeToken(process.stdin.isTTY) });
@@ -282,7 +281,7 @@ async function main(): Promise<void> {
       break;
     }
     case "setup":
-      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
+      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
       break;
     case "doctor":
       process.exitCode = await doctor({ hostFile, host: selectedHost, repo: optionalRepo() });

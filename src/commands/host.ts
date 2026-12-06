@@ -67,9 +67,9 @@ export function parseTag(value: string): string {
 
 export async function latestRelease(): Promise<string> {
   const response = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, { headers: { accept: "application/vnd.github+json" } });
-  if (response.status === 404) throw new Error(`${RELEASE_REPO} has no release (404). Pass --version <tag>.`);
-  if (response.status === 403) throw new Error(`GitHub refused the request for the latest release of ${RELEASE_REPO} (403). This is probably the rate limit for your IP address. Try again later, or pass --version <tag>.`);
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release of ${RELEASE_REPO}. Try again later, or pass --version <tag>.`);
+  if (response.status === 404) throw new Error(`${RELEASE_REPO} has no release (404).`);
+  if (response.status === 403) throw new Error(`GitHub refused the request for the latest release of ${RELEASE_REPO} (403). This is probably the rate limit for your IP address. Try again later.`);
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release of ${RELEASE_REPO}. Try again later.`);
   const release: unknown = await response.json();
   if (typeof release !== "object" || release === null || !("tag_name" in release) || typeof release.tag_name !== "string") {
     throw new Error(`unexpected answer for the latest release of ${RELEASE_REPO}`);
@@ -100,10 +100,9 @@ export async function installRelease(remote: Connection, release: Release, docke
   await must(shell, "setup.sh", `${sudo}bash ${dir}/scripts/setup.sh ${dir} ${docker}`);
 }
 
-export async function update(path: string, version: string | undefined): Promise<void> {
+export async function update(path: string): Promise<void> {
   const host = loadHost(path);
-  const tag = version ? parseTag(version) : await latestRelease();
-  await installRelease(await connect(LOCAL_TARGET), { kind: "github", tag }, host.docker);
+  await installRelease(await connect(LOCAL_TARGET), { kind: "github", tag: await latestRelease() }, host.docker);
 }
 
 const launchdJob = (): string => `gui/${process.getuid?.()}/${SERVICE}`;

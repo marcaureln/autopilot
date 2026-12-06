@@ -1,27 +1,20 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { CONFIG_PATH, parseConfig, type Config } from "../core/config.ts";
 import { cliDevcontainer } from "../core/devcontainer-cli.ts";
 import { CHECKS_FAILED, checkCommandsVerdict, ciJobsVerdict, fail, formatResult, labelsVerdict, ok, releaseVerdict, runDoctor, skipped, workflowJobNames, type Check, type Verdict } from "../core/doctor.ts";
 import { EnvironmentRefused, inspectEnvironment } from "../core/environment.ts";
 import type { HostRef } from "../core/hosts.ts";
 import type { Repo } from "../core/repo.ts";
-import { installCommand, releaseId, RELEASE_TAG, requiredTools } from "../core/setup.ts";
-import { found, forward } from "./client.ts";
+import { installCommand, releaseId, requiredTools } from "../core/setup.ts";
+import { clientRelease, found, forward } from "./client.ts";
 import { doctorHost } from "./doctor-host.ts";
 import { reach, type Connection } from "./host.ts";
 import { HOSTS_PATH, loadHosts } from "./hosts.ts";
 
 export type DoctorOptions = { hostFile: string; host: () => HostRef | undefined; repo: Repo | undefined };
-
-const CLI_ROOT = new URL("../../", import.meta.url).pathname;
-
-function clientRelease(): string | undefined {
-  const name = basename(realpathSync(CLI_ROOT));
-  return RELEASE_TAG.test(name) ? name : undefined;
-}
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -90,7 +83,7 @@ function connectionChecks(target: string, savedName: string | undefined, connect
         if (!remote) return skipped("no SSH connection");
         const { code, stdout } = await remote.shell.capture(`readlink ${remote.layout.current}`);
         if (code !== 0) return fail("the host has no installed release", `autopilot hosts add ${savedName ?? "<name>"} ${target}`);
-        return releaseVerdict(clientRelease(), releaseId(stdout.trim()), target);
+        return releaseVerdict(clientRelease(), releaseId(stdout.trim()));
       },
     },
   ];

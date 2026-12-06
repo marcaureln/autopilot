@@ -219,7 +219,7 @@ autopilot watch example-org/app   # or a whole account: autopilot watch example-
 autopilot watch example-org/app --remove
 autopilot watch                   # list what the host watches
 autopilot stop                    # stop the service; autopilot start starts it again
-autopilot update [--version vX.Y.Z]
+autopilot update                  # the latest release, on this machine and on the host
 ```
 
 `autopilot watch` prints the GitHub App install page and opens it when the App is not installed on that account. The host starts to poll a new entry at the next loop. Each log line names the issue as `owner/repo#n`. Search for it in `autopilot logs` to see what the host did. A line "ignored, the autopilot label was added by X, not an owner" means the wrong account added the label.

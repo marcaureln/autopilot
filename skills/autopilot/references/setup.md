@@ -34,6 +34,13 @@ autopilot --help
 
 The command goes to `~/.local/bin/autopilot`. If the install prints that `~/.local/bin` is not in `PATH`, add it. `autopilot update` installs the latest release later, on this machine and on the host.
 
+To go back to an older release, install it on this machine, then install the same release on the host. `hosts add` installs the release of this machine, and it keeps the host file and the secrets:
+
+```sh
+curl -fsSL https://marcaureln.com/autopilot/install.sh | sh -s -- v0.2.0
+autopilot hosts add <name> <ssh-target | local>
+```
+
 ## 3. Run the wizard
 
 Ask the user to run `autopilot setup` in their own terminal (user). It is interactive. It uses the default host of the hosts file if there is one, and else asks for the host. It saves the host under the host part of its SSH target. If that name is not valid (for example for `user@[fe80::1]`), it stops before it changes anything: ask the user to pass `--name <name>`.

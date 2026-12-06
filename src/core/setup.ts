@@ -114,7 +114,7 @@ export function releaseId(link: string): string {
 }
 
 // A host that already runs a release keeps that release: setup repairs it and never upgrades it by surprise.
-export function planHostSetup(facts: HostFacts, request: { version?: string; fromCheckout: boolean }): HostPlan {
+export function planHostSetup(facts: HostFacts, request: { fromCheckout: boolean }): HostPlan {
   const problems = [
     ...(["active", "running"].includes(facts.service) ? [] : [`service is ${facts.service}`]),
     ...(facts.missingSecrets.length > 0 ? [`missing on the host: ${facts.missingSecrets.map(secretLabel).join(", ")}`] : []),
@@ -122,7 +122,7 @@ export function planHostSetup(facts: HostFacts, request: { version?: string; fro
   if (facts.hasHost && facts.release !== undefined && problems.length === 0) return { kind: "ready" };
   if (!facts.hasHost || facts.release === undefined) return { kind: "run", ...request };
   const problem = problems.join("; ");
-  if (request.version || request.fromCheckout) return { kind: "run", ...request, problem };
+  if (request.fromCheckout) return { kind: "run", ...request, problem };
   const id = releaseId(facts.release);
   if (!RELEASE_TAG.test(id)) {
     return { kind: "refuse", reason: `${problem}, and the host runs the checkout build ${id}: setup does not replace it with a release. Pass --from-checkout to install it again from this checkout` };

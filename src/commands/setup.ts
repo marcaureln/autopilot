@@ -16,7 +16,7 @@ import { checkHostName, findHost, HOSTS_PATH, nameToSave, saveHost } from "./hos
 import { doctor } from "./doctor.ts";
 import { clientLogin } from "./login.ts";
 
-export type SetupOptions = { configFile?: string; yes: boolean; host?: string; name?: string; version?: string; fromCheckout: boolean; appKey?: string; ownApp: boolean };
+export type SetupOptions = { configFile?: string; yes: boolean; host?: string; name?: string; fromCheckout: boolean; appKey?: string; ownApp: boolean };
 
 type Cancel = typeof CANCEL_SYMBOL;
 
