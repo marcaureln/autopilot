@@ -76,12 +76,3 @@ test("codex gets OpenAI's key as CODEX_API_KEY, and no other key", () => {
   assert.deepEqual(HARNESSES.codex.secretEnv({ claudeToken: "c", apiKeys: { OPENAI_API_KEY: "k", GEMINI_API_KEY: "g" } }), { CODEX_API_KEY: "k" });
   assert.deepEqual(HARNESSES.antigravity.secretEnv({ claudeToken: "c", apiKeys: { OPENAI_API_KEY: "k" } }), {});
 });
-
-test("codex: the account of a ChatGPT sign-in is tokens.account_id", () => {
-  const { login } = HARNESSES.codex;
-  assert.equal(login.kind, "auth-dir");
-  if (login.kind !== "auth-dir") return;
-  assert.equal(login.account({ tokens: { account_id: "acc-1", refresh_token: "r" } }), "acc-1");
-  assert.equal(login.account({ OPENAI_API_KEY: "sk" }), undefined);
-  assert.equal(login.account("not an object"), undefined);
-});

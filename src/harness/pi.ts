@@ -12,9 +12,7 @@ const API_KEYS = ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "OPEN
 
 // Docs: https://unpkg.com/@earendil-works/pi-coding-agent@1.8.0/docs/cli.md
 export const pi: Harness = {
-  // The account in pi's auth.json is not documented, so the host never keeps a renewed sign-in: a
-  // subscription sign-in that rotates its refresh token must be done again with autopilot login pi.
-  login: { kind: "auth-dir", command: ["pi", "auth", "login", "--no-browser"], dir: AGENT_DIR, files: SIGN_IN, names: API_KEYS, account: () => undefined },
+  login: { kind: "auth-dir", command: ["pi", "auth", "login", "--no-browser"], dir: AGENT_DIR, files: SIGN_IN, names: API_KEYS },
   dockerDir: DIR,
   imageFiles: ["Dockerfile", "feature/install.sh"],
   featureId: "autopilot-pi",

@@ -7,7 +7,6 @@ import type { Devcontainer } from "../core/devcontainer-cli.ts";
 import { ensureImage, runContainer, type Mount } from "../core/docker.ts";
 import { PROMPT_FILE, RUN_DIR, shellEnvFile, type AgentFeature } from "../core/environment.ts";
 import type { Host } from "../core/host.ts";
-import { authDir, saveRenewedSignIn } from "./auth-dir.ts";
 import { antigravity } from "./antigravity.ts";
 import { claude } from "./claude.ts";
 import { codex } from "./codex.ts";
@@ -19,9 +18,6 @@ export const HARNESSES: Record<Agent["harness"], Harness> = { claude, opencode, 
 
 export const harnessName = (harness: Harness): string => basename(harness.dockerDir);
 
-function keepRenewedSignIn(harness: Harness, jobDir: string): void {
-  if (harness.login.kind === "auth-dir") saveRenewedSignIn(authDir(harnessName(harness)), harness.login.files, jobDir, harness.login.account);
-}
 
 export async function agentImage(harness: Harness): Promise<string> {
   const hash = createHash("sha256");
@@ -71,7 +67,6 @@ export async function runAgent(job: ImageRun): Promise<void> {
     timeoutMs: job.timeoutMinutes * 60 * 1000,
     audit: job.audit,
   });
-  keepRenewedSignIn(harness, job.jobDir);
   if (result.timedOut) throw new Error(`the agent timed out after ${job.timeoutMinutes} minutes`);
   if (result.exit !== 0) throw new Error(`the agent exited with code ${result.exit}`, { cause: tail(result.output) });
 }
@@ -89,7 +84,6 @@ export type DevcontainerRun = {
   credentials: Credentials;
   devcontainer: Devcontainer;
   containerId: string;
-  jobDir: string;
   runDir: string;
   prompt: string;
   workdir: string;
@@ -117,7 +111,6 @@ export async function runAgentInDevcontainer(job: DevcontainerRun): Promise<void
     env: { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "safe.directory", GIT_CONFIG_VALUE_0: "*" },
     timeoutMs: job.timeoutMs,
   });
-  keepRenewedSignIn(harness, job.jobDir);
   if (result.timedOut) throw new Error(`the agent timed out after ${Math.round(job.timeoutMs / 60_000)} minutes`, { cause: tail(result.output) });
   if (result.exit !== 0) throw new Error(`the agent exited with code ${result.exit}`, { cause: tail(result.output) });
   rmSync(join(job.runDir, ENV_NAME));

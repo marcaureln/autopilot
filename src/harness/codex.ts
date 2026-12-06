@@ -9,17 +9,10 @@ const DIR = new URL("../../docker/codex/", import.meta.url).pathname;
 const CODEX_HOME = "/root/.codex";
 const SIGN_IN = ["auth.json"];
 
-// auth.json: { "tokens": { "account_id": ..., "access_token": ..., "refresh_token": ... }, ... }
-function chatGptAccount(signIn: unknown): string | undefined {
-  const tokens = typeof signIn === "object" && signIn !== null ? Reflect.get(signIn, "tokens") : undefined;
-  const id = typeof tokens === "object" && tokens !== null ? Reflect.get(tokens, "account_id") : undefined;
-  return typeof id === "string" && id !== "" ? id : undefined;
-}
-
 // Docs: https://learn.chatgpt.com/docs/noninteractive.md and https://learn.chatgpt.com/docs/auth.md
 export const codex: Harness = {
   // Device code login is in beta: the person turns it on in the ChatGPT security settings first.
-  login: { kind: "auth-dir", command: ["codex", "login", "--device-auth"], dir: CODEX_HOME, files: SIGN_IN, names: ["OPENAI_API_KEY"], account: chatGptAccount },
+  login: { kind: "auth-dir", command: ["codex", "login", "--device-auth"], dir: CODEX_HOME, files: SIGN_IN, names: ["OPENAI_API_KEY"] },
   dockerDir: DIR,
   imageFiles: ["Dockerfile", "feature/install.sh"],
   featureId: "autopilot-codex",
