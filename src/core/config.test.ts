@@ -26,7 +26,6 @@ const FULL_CONFIG = `{
   "preview": { "command": "npm run dev", "url": "http://localhost:3000" },
   "merge": "auto",
   "risk": { "high_paths": ["src/auth/**"], "max_diff_lines": 500 },
-  "secrets": { "STRIPE_KEY": "op://autopilot/example-org_app-a/STRIPE_KEY" },
   "limits": { "fix_rounds": 3, "run_timeout_minutes": 45 }
 }`;
 
@@ -54,7 +53,6 @@ test("fills every default in a minimal config", () => {
     },
     merge: "manual",
     risk: { high_paths: [], max_diff_lines: 500 },
-    secrets: {},
     limits: { fix_rounds: 3, run_timeout_minutes: 45 },
   });
 });
@@ -63,8 +61,8 @@ test("rejects an invalid config and names the bad field", () => {
   assert.throws(() => parseConfig(`{ "version": 1, "merge": "yolo" }`, "test"), /merge/);
 });
 
-test("rejects a secret value that is not an op:// reference", () => {
-  assert.throws(() => parseConfig(`{ "version": 1, "secrets": { "STRIPE_KEY": "sk_live_123" } }`, "test"), /secrets/);
+test("a config with 1Password references asks for autopilot secrets set", () => {
+  assert.throws(() => parseConfig(`{ "version": 1, "secrets": { "STRIPE_KEY": "op://autopilot/x_y/STRIPE_KEY" } }`, "test"), /`secrets` .*no longer reads.*autopilot secrets set/);
 });
 
 test("rejects a config that is not JSON and names the source", () => {

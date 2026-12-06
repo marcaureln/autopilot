@@ -19,7 +19,7 @@ on:
 
 jobs:
   # A clean Linux host: `scripts/setup.sh` as `autopilot host setup` runs it, then real dev containers
-  # under the `autopilot` user's rootless Docker. No App, no Claude token, no 1Password.
+  # under the `autopilot` user's rootless Docker. No App and no Claude token.
   host:
     runs-on: ubuntu-latest
     steps:
@@ -43,7 +43,7 @@ jobs:
           release=/opt/autopilot-ci
           sudo install -d -m 755 "$release"
           git archive HEAD | sudo tar -x --no-same-owner -C "$release"
-          # A host with no 1Password: no op token. The service then stops on the missing host.json.
+          # The service stops on the missing host.json.
           sudo bash "$release/scripts/setup.sh" "$release" rootless
       - name: The host has its user, rootless Docker, the service and the command
         run: |

@@ -26,7 +26,6 @@ export type Config = {
   preview?: { command: string; url: string };
   merge: "auto" | "manual";
   risk: { high_paths: string[]; max_diff_lines: number };
-  secrets: Record<string, string>;
   limits: { fix_rounds: number; run_timeout_minutes: number };
 };
 
@@ -42,6 +41,9 @@ export function parseConfig(text: string, source: string): Config {
   }
   if (typeof data === "object" && data !== null && "stack" in data) {
     throw new Error(`Invalid config ${source}: \`stack\` is from an older autopilot. The repo's .devcontainer/ is now the environment. Run \`autopilot init\` again.`);
+  }
+  if (typeof data === "object" && data !== null && "secrets" in data) {
+    throw new Error(`Invalid config ${source}: \`secrets\` holds 1Password references, which autopilot no longer reads. Remove the field, and set each secret on the host with \`autopilot secrets set <NAME>\`.`);
   }
   if (!validate(data)) {
     throw new Error(`Invalid config ${source}: ${ajv.errorsText(validate.errors, { dataVar: "config" })}`);

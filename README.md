@@ -90,7 +90,7 @@ Each repo is configured in `.github/autopilot.json` ([schema](schema/autopilot.s
 | Environment   | [The repo's dev container](src/core/environment.ts), with [guardrails](src/core/devcontainer.ts)       | -              |
 | Checks        | [Commands and scanners](src/core/checks.ts), on the host or in CI                                      | -              |
 | Risk          | [Rules](src/core/risk.ts) and [gates](src/core/gate.ts)                                                | -              |
-| Secrets       | [Files on the host](src/core/secrets.ts), or the [1Password CLI](src/commands/secrets.ts)              | -              |
+| Secrets       | [Files on the host](src/core/secrets.ts)                                                               | -              |
 
 ## Out of scope
 
