@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
-import { forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
+import { clientVersion, forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, showVersion, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
 import { githubLogin } from "./commands/github-login.ts";
 import { clientLogin, hostLogin, LOGIN_USAGE, parseHarness } from "./commands/login.ts";
@@ -46,6 +46,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               and restart the service. To install an older release, see install.sh
 
 Commands that run on the client:
+  version                     Show the release of this client and of the host. -v and --version show the
+                              release of this client only
   setup [--own-app] [--config <file> --yes]
                               Set up a host in one wizard: install it, sign it in to GitHub with the
                               autopilot GitHub App (you type a code on GitHub), sign Claude Code in on the host,
@@ -140,6 +142,7 @@ const { values, positionals } = parseCommandLine({
     "own-app": { type: "boolean", default: false },
     yes: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
+    version: { type: "boolean", short: "v", default: false },
   },
 });
 
@@ -181,6 +184,7 @@ function targetRepo(): Repo {
 async function main(): Promise<void> {
   const [command = ""] = positionals;
   const hostFile = values.config ?? HOST_FILE;
+  if (values.version) return console.log(`autopilot ${clientVersion()}`);
   // The service runs `start --foreground` on the host itself: never forwarded.
   if (HOST_COMMANDS.includes(command) && !(command === "start" && values.foreground)) {
     const target = selectedHost()?.target;
@@ -282,6 +286,9 @@ async function main(): Promise<void> {
     }
     case "setup":
       await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
+      break;
+    case "version":
+      await showVersion(selectedHost());
       break;
     case "doctor":
       process.exitCode = await doctor({ hostFile, host: selectedHost, repo: optionalRepo() });

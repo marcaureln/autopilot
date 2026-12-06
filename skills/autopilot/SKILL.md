@@ -211,6 +211,7 @@ These commands act on the default host. To act on another host, pass `--host <na
 
 ```sh
 autopilot hosts                   # the hosts, and which one is the default
+autopilot version                 # the release of this machine and of the host
 autopilot doctor [--repo example-org/app]   # why it does not work: the client, the host and the repo, with the fix for each problem
 autopilot status                  # service, release, watched entries, last 20 log lines
 autopilot logs [--since 1h]       # service log, default: last 100 lines

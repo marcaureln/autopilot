@@ -7,9 +7,9 @@ import type { Audit } from "../core/audit.ts";
 import { CONFIG_DIR } from "../core/config-dir.ts";
 import { createGitHub, type AppInfo } from "../core/github.ts";
 import { addApiKeys, API_KEY_PREFIX, hostSecretFiles, parseHost, secretLabel, type Host, type HostSecret, type HostSecretFile } from "../core/host.ts";
-import { LOCAL_TARGET, RUN_HERE } from "../core/hosts.ts";
-import { RELEASE_TAG } from "../core/setup.ts";
-import { connect, installRelease, latestRelease, must, SERVICE, type Release, type Connection } from "./host.ts";
+import { LOCAL_TARGET, RUN_HERE, type HostRef } from "../core/hosts.ts";
+import { RELEASE_TAG, releaseId } from "../core/setup.ts";
+import { connect, installRelease, latestRelease, must, reach, SERVICE, type Release, type Connection } from "./host.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 
@@ -17,6 +17,22 @@ const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 export function clientRelease(): string | undefined {
   const name = basename(realpathSync(CLI_ROOT));
   return RELEASE_TAG.test(name) ? name : undefined;
+}
+
+export function clientVersion(): string {
+  const tag = clientRelease();
+  if (tag) return tag;
+  const commit = spawnSync("git", ["-C", CLI_ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  return `checkout ${commit || CLI_ROOT}`;
+}
+
+export async function showVersion(host: HostRef | undefined): Promise<void> {
+  console.log(`autopilot ${clientVersion()}`);
+  if (!host) return;
+  const remote = await reach(host.target);
+  const { code, stdout } = await remote.shell.capture(`readlink ${remote.layout.current}`);
+  const release = code === 0 ? releaseId(stdout.trim()) : "no release installed";
+  console.log(`host ${host.savedName ?? host.target}: ${RELEASE_TAG.test(release) ? release : `checkout ${release}`}`);
 }
 const HOST_SCHEMA = "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/host.schema.json";
 const APP_KEY_SECRET = "file:app-key.pem";
