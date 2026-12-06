@@ -14,7 +14,7 @@ import type { Host } from "./host.ts";
 import { LOCAL_LAYOUT } from "./layout.ts";
 import { readSecret } from "./secrets.ts";
 
-export const SHARED_APP = { clientId: "Iv23liFadMGZLZENqCCA", slug: "marcaureln-autopilot" } as const;
+export const SHARED_APP = { clientId: "Iv23liFadMGZLZENqCCA", slug: "autopilot-swe-agent" } as const;
 
 const DEVICE_URL = "https://github.com/login/device";
 
