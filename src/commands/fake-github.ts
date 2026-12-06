@@ -188,7 +188,7 @@ export class FakeRepoGitHub implements RepoGitHub {
   async listLabels(): Promise<string[]> {
     return [];
   }
-  async ensureLabels(): Promise<string[]> {
+  async createMissingLabels(): Promise<string[]> {
     return [];
   }
   async readFile(path: string): Promise<string | undefined> {

@@ -53,7 +53,7 @@ function fetchSkills(entries: string[], jobDir: string): string {
   return skillsDir;
 }
 
-function ensureLabels(repo: string): void {
+function createMissingLabels(repo: string): void {
   const existing = new Set(run("gh", ["label", "list", "--repo", repo, "--limit", "500", "--json", "name", "--jq", ".[].name"]).split("\n"));
   for (const label of LABELS.filter((label) => !existing.has(label.name))) {
     run("gh", ["label", "create", label.name, "--repo", repo, "--color", label.color, "--description", label.description]);
@@ -89,7 +89,7 @@ export async function init(options: InitOptions): Promise<void> {
       say: (line) => console.log(line),
     });
 
-    ensureLabels(repo);
+    createMissingLabels(repo);
     let host: Onboarding["host"] = { kind: "none" };
     if (options.host) {
       step("watch the repo on the host");

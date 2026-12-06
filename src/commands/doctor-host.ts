@@ -143,7 +143,6 @@ function workflowJobs(dir: string): string[] {
     .flatMap((file) => workflowJobNames(readFileSync(join(folder, file), "utf8")));
 }
 
-// The same guardrails and the same clone as a job, so the host needs nothing that a job does not need.
 function repoChecks(repo: Repo, state: State, work: string, actionsSecrets: number | undefined): Check[] {
   const name = `${repo.owner}/${repo.name}`;
   const onboard = `add the autopilot label to an issue in ${name}: the host opens a setup pull request`;

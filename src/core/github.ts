@@ -30,8 +30,7 @@ export type RepoGitHub = {
   setLabels(issue: number, labels: string[]): Promise<void>;
   closeIssue(issue: number): Promise<void>;
   listLabels(): Promise<string[]>;
-  // Returns the names of the labels it created.
-  ensureLabels(labels: LabelSpec[]): Promise<string[]>;
+  createMissingLabels(labels: LabelSpec[]): Promise<string[]>;
   readFile(path: string): Promise<string | undefined>;
   minimizeOutdated(commentNodeId: string): Promise<void>;
   commentEditors(commentNodeId: string): Promise<string[]>;
@@ -284,7 +283,7 @@ function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }:
       await octokit.issues.update({ ...issueParams(issue), state: "closed", state_reason: "completed" });
     },
     listLabels,
-    async ensureLabels(labels) {
+    async createMissingLabels(labels) {
       const existing = new Set(await listLabels());
       const missing = labels.filter((label) => !existing.has(label.name));
       for (const label of missing) await octokit.issues.createLabel({ owner, repo, ...label });

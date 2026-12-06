@@ -14,7 +14,6 @@ import { step } from "../core/style.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 
-// install.sh puts each release in a folder named after its tag. A checkout has no tag.
 export function clientRelease(): string | undefined {
   const name = basename(realpathSync(CLI_ROOT));
   return RELEASE_TAG.test(name) ? name : undefined;

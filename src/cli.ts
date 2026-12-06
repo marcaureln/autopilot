@@ -194,7 +194,6 @@ async function main(): Promise<void> {
     if (target) {
       if (command === "update") await selfUpdate();
       const options = [
-        // The host has no checkout, so the client names the repo.
         ...(command === "labels" ? ["--repo", `${targetRepo().owner}/${targetRepo().name}`] : []),
         ...(values.since ? ["--since", values.since] : []),
         ...(values.remove ? ["--remove"] : []),
