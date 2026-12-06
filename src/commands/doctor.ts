@@ -1,11 +1,6 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { CONFIG_PATH, parseConfig, type Config } from "../core/config.ts";
-import { cliDevcontainer } from "../core/devcontainer-cli.ts";
-import { CHECKS_FAILED, checkCommandsVerdict, ciJobsVerdict, fail, formatResult, labelsVerdict, ok, releaseVerdict, runDoctor, skipped, workflowJobNames, type Check, type Verdict } from "../core/doctor.ts";
-import { EnvironmentRefused, inspectEnvironment } from "../core/environment.ts";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { CHECKS_FAILED, fail, formatResult, ok, releaseVerdict, runDoctor, skipped, type Check } from "../core/doctor.ts";
 import type { HostRef } from "../core/hosts.ts";
 import type { Repo } from "../core/repo.ts";
 import { installCommand, releaseId, requiredTools } from "../core/setup.ts";
@@ -25,7 +20,7 @@ function clientChecks(): Check[] {
       name: "gh login",
       run: async () => {
         if (!found("gh")) return skipped("gh is not installed");
-        return spawnSync("gh", ["auth", "status"], { stdio: "ignore" }).status === 0 ? ok() : fail("gh is not logged in to github.com", "gh auth login");
+        return spawnSync("gh", ["auth", "status"], { stdio: "ignore" }).status === 0 ? ok() : skipped("gh is not logged in: only setup --own-app and init need it");
       },
     },
     {
@@ -114,85 +109,12 @@ async function hostSection(options: DoctorOptions, actionsSecrets: number | unde
   return failed + (await runDoctor([{ name: "doctor on the host", run: async () => fail(`the command on the host exited with ${code}`, `autopilot update --host ${ref.target}`) }], console.log));
 }
 
-function ghLabels(name: string): string[] {
-  return execFileSync("gh", ["label", "list", "--repo", name, "--limit", "500", "--json", "name", "--jq", ".[].name"], { encoding: "utf8" }).split("\n");
-}
-
-function workflowJobs(dir: string): string[] {
-  const folder = join(dir, ".github/workflows");
-  if (!existsSync(folder)) return [];
-  return readdirSync(folder)
-    .filter((file) => /\.ya?ml$/.test(file))
-    .flatMap((file) => workflowJobNames(readFileSync(join(folder, file), "utf8")));
-}
-
-async function repoSection(repo: Repo): Promise<number> {
-  const name = `${repo.owner}/${repo.name}`;
-  console.log(`\nRepo ${name}`);
-  const work = mkdtempSync(join(tmpdir(), "autopilot-doctor-"));
-  const state: { dir?: string; config?: Config } = {};
-  const withDir = (run: (dir: string) => Promise<Verdict>) => async (): Promise<Verdict> => (state.dir ? run(state.dir) : skipped("the clone failed"));
-  const withConfig = (run: (config: Config, dir: string) => Promise<Verdict>) => async (): Promise<Verdict> => (state.dir && state.config ? run(state.config, state.dir) : skipped("the config is missing or not valid"));
-  const checks: Check[] = [
-    {
-      name: `clone ${name}`,
-      run: async () => {
-        const dir = join(work, "repo");
-        try {
-          execFileSync("gh", ["repo", "clone", name, dir, "--", "--depth", "1", "--quiet"], { stdio: ["ignore", "ignore", "pipe"] });
-        } catch (error) {
-          return fail(`gh cannot clone ${name}: ${message(error)}`, `gh repo view ${name}`);
-        }
-        state.dir = dir;
-        return ok();
-      },
-    },
-    {
-      name: CONFIG_PATH,
-      run: withDir(async (dir) => {
-        const path = join(dir, CONFIG_PATH);
-        if (!existsSync(path)) return fail(`${name} has no ${CONFIG_PATH}`, `autopilot init --repo ${name}`);
-        try {
-          state.config = parseConfig(readFileSync(path, "utf8"), CONFIG_PATH);
-          return ok(`verify.mode ${state.config.verify.mode}`);
-        } catch (error) {
-          return fail(message(error), `edit ${CONFIG_PATH} to match schema/autopilot.schema.json, then commit it`);
-        }
-      }),
-    },
-    { name: "labels", run: async () => labelsVerdict(ghLabels(name), name) },
-    {
-      name: ".devcontainer",
-      run: withDir(async (dir) => {
-        if (!existsSync(join(dir, ".devcontainer")) && !existsSync(join(dir, ".devcontainer.json"))) return fail(`${name} has no .devcontainer/`, `autopilot init --repo ${name}`);
-        const guardrailsFix = "change .devcontainer/ so that it passes the guardrails above, then commit it";
-        const refused = (problems: string[]) => fail(problems.map((problem) => `- ${problem}`).join("\n"), guardrailsFix);
-        try {
-          const { problems } = await inspectEnvironment(cliDevcontainer, realpathSync(dir), "autopilot-doctor");
-          return problems.length === 0 ? ok() : refused(problems);
-        } catch (error) {
-          if (!(error instanceof EnvironmentRefused)) throw error;
-          return refused(error.problems);
-        }
-      }),
-    },
-    { name: "check commands", run: withConfig(async (config) => checkCommandsVerdict(config)) },
-    { name: "CI jobs", run: withConfig(async (config, dir) => ciJobsVerdict(config, workflowJobs(dir))) },
-  ];
-  try {
-    return await runDoctor(checks, console.log);
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
-}
-
 export async function doctor(options: DoctorOptions): Promise<number> {
   const { repo } = options;
   console.log("Client");
   let failed = await runDoctor(clientChecks(), console.log);
   failed += await hostSection(options, repo && actionsSecretCount(repo));
-  if (repo) failed += await repoSection(repo);
-  else for (const line of formatResult("repo", skipped("this folder is not a checkout of a GitHub repo: run doctor in one, or pass --repo <owner>/<repo>"))) console.log(line);
+  if (!repo) for (const line of formatResult("repo", skipped("this folder is not a checkout of a GitHub repo: run doctor in one, or pass --repo <owner>/<repo>"))) console.log(line);
   console.log(failed === 0 ? "\nNo problem found." : `\n${failed} check${failed === 1 ? "" : "s"} failed.`);
   return failed === 0 ? 0 : 1;
 }

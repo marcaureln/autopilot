@@ -29,6 +29,7 @@ export type RepoGitHub = {
   deleteComment(id: number): Promise<void>;
   setLabels(issue: number, labels: string[]): Promise<void>;
   closeIssue(issue: number): Promise<void>;
+  listLabels(): Promise<string[]>;
   // Returns the names of the labels it created.
   ensureLabels(labels: LabelSpec[]): Promise<string[]>;
   readFile(path: string): Promise<string | undefined>;
@@ -241,6 +242,7 @@ function installationAccess(octokit: Octokit, installationId: number, repo: Repo
 
 function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }: Repo): RepoGitHub {
   const issueParams = (issue: number) => ({ owner, repo, issue_number: issue });
+  const listLabels = async () => (await octokit.paginate(octokit.issues.listLabelsForRepo, { owner, repo, per_page: 100 })).map((label) => label.name);
   // Any App with the checks permission, or anyone with write access through a commit status, can post
   // a result with any name. Only GitHub Actions runs count, so the repo's workflows decide.
   async function actionsRun(sha: string, name: string) {
@@ -281,8 +283,9 @@ function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }:
     async closeIssue(issue) {
       await octokit.issues.update({ ...issueParams(issue), state: "closed", state_reason: "completed" });
     },
+    listLabels,
     async ensureLabels(labels) {
-      const existing = new Set((await octokit.paginate(octokit.issues.listLabelsForRepo, { owner, repo, per_page: 100 })).map((label) => label.name));
+      const existing = new Set(await listLabels());
       const missing = labels.filter((label) => !existing.has(label.name));
       for (const label of missing) await octokit.issues.createLabel({ owner, repo, ...label });
       return missing.map((label) => label.name);

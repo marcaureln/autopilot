@@ -16,6 +16,7 @@ function repoWith(issues: Issue[]): RepoGitHub {
     deleteComment: unused,
     setLabels: unused,
     closeIssue: unused,
+    listLabels: unused,
     ensureLabels: async () => [],
     readFile: unused,
     minimizeOutdated: unused,
