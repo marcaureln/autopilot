@@ -4,7 +4,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
 import { forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
-import { claimId } from "./core/claim.ts";
+import { githubLogin } from "./commands/github-login.ts";
 import { CHECKS_FAILED } from "./core/doctor.ts";
 import { doctorHost } from "./commands/doctor-host.ts";
 import { init } from "./commands/init.ts";
@@ -17,7 +17,7 @@ import { auditLog, serviceLog } from "./core/audit.ts";
 import { runBuilder } from "./core/builder.ts";
 import { grypeDbUpdater, runChecks } from "./core/checks.ts";
 import { cliDevcontainer } from "./core/devcontainer-cli.ts";
-import { createGitHub } from "./core/github.ts";
+import { hostGitHub } from "./core/github-auth.ts";
 import { runOnboarder } from "./core/onboarder.ts";
 import { API_KEY_NAME, HOST_FILE, loadHost } from "./core/host.ts";
 import type { HostRef } from "./core/hosts.ts";
@@ -39,6 +39,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
   logs [--audit] [--since <time>]
                               Show the service log (default: last 100 lines), or with --audit the audit
                               trail (default: --since 1d)
+  github login                Sign the host in to GitHub as you, for the shared autopilot App. It prints a
+                              code and opens the GitHub page where you type it. The token stays on the host
   update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
                               the host, and restart the service
 
@@ -90,7 +92,7 @@ Options:
 
 The hosts file is ~/.config/autopilot/hosts.json ($XDG_CONFIG_HOME/autopilot/hosts.json). It holds no secret.`;
 
-const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update"];
+const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update", "github"];
 
 // A typo in an option gets one line and the help hint, not a stack trace.
 function parseCommandLine<T extends ParseArgsConfig>(config: T): ReturnType<typeof parseArgs<T>> {
@@ -192,18 +194,17 @@ async function main(): Promise<void> {
         break;
       }
       const host = loadHost(hostFile);
-      const privateKey = readSecret(host.secrets.app_key, "start: GitHub App key", auditLog);
+      const { github, claimId } = hostGitHub(host, "start: GitHub App key", auditLog);
       const credentials = {
         claudeToken: readSecret(host.secrets.claude_token, "start: token for the agent containers", auditLog),
         apiKeys: Object.fromEntries(Object.entries(host.secrets.api_keys ?? {}).map(([name, reference]) => [name, readSecret(reference, `start: ${name} for the agent containers`, auditLog)])),
       };
-      const github = createGitHub({ appId: host.app_id, privateKey }, auditLog);
       await run(
         {
           github,
           host,
           audit: auditLog,
-          claimId: claimId(host.name, privateKey),
+          claimId: claimId(),
           idle: grypeDbUpdater(host.limits, auditLog),
           plan: (job) => runPlanner(job, { credentials, audit: auditLog }),
           build: (job) => runBuilder({ ...job, credentials, devcontainer: cliDevcontainer, audit: auditLog }),
@@ -216,6 +217,10 @@ async function main(): Promise<void> {
     }
     case "stop":
       stopService();
+      break;
+    case "github":
+      if (positionals[1] !== "login" || positionals.length > 2) throw new Error("usage: autopilot github login");
+      await githubLogin(hostFile, auditLog);
       break;
     case "watch": {
       const entry = positionals[1];

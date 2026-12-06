@@ -5,10 +5,10 @@ const MARKER = /^<!-- autopilot:claim host=([a-z0-9-]+) -->/;
 
 export type Claim = { kind: "free" } | { kind: "mine" } | { kind: "theirs"; host: string };
 
-// Issues can be public, so a claim names its host by an id, not by its name. The App key keys the
-// id: hosts of one App get different ids, and a reader cannot get the name back by guessing it.
-export function claimId(hostName: string, appKey: string): string {
-  return createHmac("sha256", appKey).update(hostName).digest("hex").slice(0, 12);
+// Issues can be public, so a claim names its host by an id, not by its name. A secret of the host keys
+// the id (see hostGitHub): hosts get different ids, and a reader cannot get the name back by guessing it.
+export function claimId(hostName: string, key: string): string {
+  return createHmac("sha256", key).update(hostName).digest("hex").slice(0, 12);
 }
 
 export function claimComment(id: string): string {

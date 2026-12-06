@@ -12,17 +12,23 @@ import { connect, installRelease, latestRelease, must, parseTag, SERVICE, type R
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 const HOST_SCHEMA = "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/host.schema.json";
-const HOST_SECRETS: Host["secrets"] = { app_key: "file:app-key.pem", claude_token: "file:claude-token" };
+const APP_KEY_SECRET = "file:app-key.pem";
+const CLAUDE_TOKEN_SECRET = "file:claude-token";
 export const APP_KEY_PATH = join(CONFIG_DIR, "app-key.pem");
 
 export function shellQuote(arg: string): string {
   return `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
-// Forwarded output can carry text from GitHub or from agents, so the client opens only the page that `watch` prints.
+// Forwarded output can carry text from GitHub or from agents, so the client opens only the pages that
+// `watch` and `github login` print.
+const PAGES = new Map([
+  ["watch", /^open: (https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new\/permissions\?target_id=\d+)$/],
+  ["github", /^open: (https:\/\/github\.com\/login\/device|https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new)$/],
+]);
+
 export function urlToOpen(command: string, line: string): string | undefined {
-  if (command !== "watch") return undefined;
-  return /^open: (https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new\/permissions\?target_id=\d+)$/.exec(line)?.[1];
+  return PAGES.get(command)?.exec(line)?.[1];
 }
 
 export function openInBrowser(url: string): void {
@@ -126,13 +132,13 @@ export async function missingSecrets(remote: Connection, files: HostSecretFile[]
   return missing;
 }
 
-function initialHostFile({ name, owner, appId }: { name: string; owner: string; appId: number }): Host {
+// Without an App id, the host uses the shared App, and autopilot github login adds the owner.
+function initialHostFile({ name, owner, appId }: { name: string; owner: string | undefined; appId: number | undefined }): Host {
   return {
     $schema: HOST_SCHEMA,
     name,
-    app_id: appId,
-    secrets: HOST_SECRETS,
-    owners: [owner],
+    ...(appId === undefined ? { secrets: { claude_token: CLAUDE_TOKEN_SECRET } } : { app_id: appId, secrets: { app_key: APP_KEY_SECRET, claude_token: CLAUDE_TOKEN_SECRET } }),
+    owners: owner === undefined ? [] : [owner],
     allow: [],
     docker: "rootless",
     poll_interval_seconds: 60,
@@ -168,7 +174,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
     return updated;
   }
   if (code !== NOT_FOUND) throw new Error(`autopilot could not read ${path} on the host (exit ${code}). See the message above.`);
-  if (!options.owner || !options.appId) throw new Error("the host has no host.json yet: pass --owner <login> --app-id <id>");
+  if (options.appId !== undefined && !options.owner) throw new Error("the host has no host.json yet: pass --owner <login> with --app-id <id>");
   const text = addApiKeys(JSON.stringify(initialHostFile({ name: remote.name, owner: options.owner, appId: options.appId }), null, 2) + "\n", options.apiKeys);
   const host = parseHost(text, "the new host.json");
   console.log(`==> host.json (new, host name ${host.name})`);
@@ -191,7 +197,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   for (const file of missing) {
     const { secret } = file;
     const value = await (secret === "app_key" || secret === "claude_token" ? options.sources[secret]() : options.sources.api_key(secret.slice(API_KEY_PREFIX.length)));
-    if (secret === "app_key") await checkAppKey(host.app_id, value, "the App key file");
+    if (secret === "app_key" && host.app_id !== undefined) await checkAppKey(host.app_id, value, "the App key file");
     values.push({ file, value });
   }
 

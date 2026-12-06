@@ -327,7 +327,8 @@ describe("from the builder's pull request to the merge", () => {
     await world.poll(4);
     assert.equal(world.repo.headOf(pull), "sha-2");
     assert.deepEqual(world.builds.map((mode) => mode.kind), ["build", "build"]);
-    assert.equal(world.repo.reviewRequests.length, 2);
+    assert.equal(world.repo.commentBodies(issue).filter((body) => body.includes("waits for a review")).length, 2);
+    assert.deepEqual(world.repo.reviewRequests, [], "GitHub refuses a review request to the author of the pull request");
   });
 
   test("a review that waits is requested once, not on each poll", async () => {

@@ -658,11 +658,14 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
     issue.number,
     `${marker}\nPull request #${pull.number} passed every check and waits for a review: ${gate.reasons.join("; ")}.`,
   );
-  const reviewers = loop.host.owners;
-  await repoGitHub.requestReview(pull.number, reviewers).then(
-    () => loop.audit({ event: "review.requested", repo: repoName, pull: pull.number, reviewers }),
-    (error: unknown) => loop.log(key, `${key}: could not request a review from ${reviewers.join(", ")}: ${messageOf(error)}`),
-  );
+  // With the shared App, the owner who signed in authored the pull request, and GitHub refuses a review request to its author.
+  const reviewers = loop.host.owners.filter((owner) => owner !== ctx.bot);
+  if (reviewers.length > 0) {
+    await repoGitHub.requestReview(pull.number, reviewers).then(
+      () => loop.audit({ event: "review.requested", repo: repoName, pull: pull.number, reviewers }),
+      (error: unknown) => loop.log(key, `${key}: could not request a review from ${reviewers.join(", ")}: ${messageOf(error)}`),
+    );
+  }
   loop.log(key, `${key}: pull request #${pull.number} waits for a review (${gate.reasons.join("; ")})`);
 }
 

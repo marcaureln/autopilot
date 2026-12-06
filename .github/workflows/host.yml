@@ -53,6 +53,7 @@ jobs:
           ! grep -q LoadCredential /etc/systemd/system/autopilot.service
           ! command -v op
           test "$(sudo stat -c '%U:%G %a' /etc/autopilot/secrets)" = "root:autopilot 750"
+          test "$(sudo stat -c '%U:%G %a' /var/lib/autopilot)" = "autopilot:autopilot 700"
           test "$(readlink /opt/autopilot)" = /opt/autopilot-ci
           autopilot --help | head -1
       - name: Dev containers under the autopilot user

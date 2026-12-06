@@ -37,6 +37,25 @@ test("a host file with 1Password references says how to move to files", () => {
   assert.throws(() => loadHost(path), /no longer reads.*file:app-key\.pem.*autopilot hosts add/);
 });
 
+const modeCases: { name: string; host: object; valid: boolean }[] = [
+  { name: "the shared App: no app_id, no App key, owners still empty", host: { secrets: { claude_token: "file:claude-token" }, owners: [], allow: [] }, valid: true },
+  { name: "an own App with its key", host: { app_id: 1, secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" }, owners: ["me"], allow: [] }, valid: true },
+  { name: "an own App without its key", host: { app_id: 1, secrets: { claude_token: "file:claude-token" }, owners: ["me"], allow: [] }, valid: false },
+  { name: "an own App with no owner", host: { app_id: 1, secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" }, owners: [], allow: [] }, valid: false },
+];
+
+for (const { name, host, valid } of modeCases) {
+  test(`host file: ${valid ? "accepts" : "rejects"} ${name}`, () => {
+    const path = writeHost(JSON.stringify(host));
+    if (valid) assert.equal(loadHost(path).app_id, Reflect.get(host, "app_id"));
+    else assert.throws(() => loadHost(path), /Invalid host file/);
+  });
+}
+
+test("the shared App has no App key file to push", () => {
+  assert.deepEqual(hostSecretFiles({ claude_token: "file:claude-token" }, LINUX), [{ secret: "claude_token", path: "/etc/autopilot/secrets/claude-token" }]);
+});
+
 test("rejects a host file with no owners", () => {
   const path = writeHost(`{ "app_id": 123456, ${SECRETS}, "owners": [], "allow": ["marcaureln"] }`);
   assert.throws(() => loadHost(path), /owners/);

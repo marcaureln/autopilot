@@ -77,6 +77,10 @@ step "secrets folder"
 # Root writes the secrets through `sudo autopilot`; the service reads them through the group.
 install -d -m 750 -o root -g "$user" /etc/autopilot/secrets /etc/autopilot/secrets/repos
 
+step "state folder"
+# The service writes here itself: the GitHub sign-in of the shared App, which it renews.
+install -d -m 700 -o "$user" -g "$user" /var/lib/autopilot
+
 step "linger"
 if [ "$(loginctl show-user "$user" -p Linger --value 2>/dev/null)" != "yes" ]; then
   loginctl enable-linger "$user"

@@ -7,8 +7,9 @@ import { LOCAL_LAYOUT, type Layout } from "./layout.ts";
 export type Host = {
   $schema?: string;
   name: string;
-  app_id: number;
-  secrets: { app_key: string; claude_token: string; api_keys?: Record<string, string> };
+  // Absent: the shared App, with the user token of autopilot github login.
+  app_id?: number;
+  secrets: { app_key?: string; claude_token: string; api_keys?: Record<string, string> };
   owners: string[];
   allow: string[];
   docker: "rootless" | "rootful";
@@ -49,7 +50,7 @@ export function addApiKeys(text: string, names: string[]): string {
 export function hostSecretFiles(secrets: Host["secrets"], layout: Pick<Layout, "secretsDir">): HostSecretFile[] {
   const fileOf = (secret: HostSecret, reference: string): HostSecretFile => ({ secret, path: `${layout.secretsDir}/${reference.slice("file:".length)}` });
   return [
-    fileOf("app_key", secrets.app_key),
+    ...(secrets.app_key === undefined ? [] : [fileOf("app_key", secrets.app_key)]),
     fileOf("claude_token", secrets.claude_token),
     ...Object.entries(secrets.api_keys ?? {}).map(([name, reference]) => fileOf(`${API_KEY_PREFIX}${name}`, reference)),
   ];

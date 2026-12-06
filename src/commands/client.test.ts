@@ -27,6 +27,11 @@ const openCases: { command: string; line: string; expected: string | undefined }
   { command: "watch", line: "open: http://github.com/apps/x/installations/new/permissions?target_id=1", expected: undefined },
   { command: "watch", line: `  open: ${INSTALL}`, expected: undefined },
   { command: "watch", line: "pi watches me/app", expected: undefined },
+  { command: "github", line: "open: https://github.com/login/device", expected: "https://github.com/login/device" },
+  { command: "github", line: "open: https://github.com/apps/me-autopilot/installations/new", expected: "https://github.com/apps/me-autopilot/installations/new" },
+  { command: "github", line: `open: ${INSTALL}`, expected: undefined },
+  { command: "github", line: "open: https://github.com/login/device?next=https://evil.example", expected: undefined },
+  { command: "watch", line: "open: https://github.com/login/device", expected: undefined },
 ];
 
 for (const { command, line, expected } of openCases) {
