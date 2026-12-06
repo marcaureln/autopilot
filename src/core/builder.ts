@@ -319,6 +319,7 @@ export async function runBuilder(job: BuildJob): Promise<Built> {
       credentials: job.credentials,
       devcontainer: job.devcontainer,
       containerId: up.containerId,
+      jobDir,
       runDir,
       prompt,
       workdir: up.workspaceFolder,

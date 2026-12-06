@@ -190,6 +190,21 @@ The model is `<provider>/<model>`. The effort is the model variant: if the model
 
 You trust the repo with the API key in the same way as with the Claude token. The builder runs in the repo's dev container, and the repo controls that container: its image, its install commands, and the commands that the agent runs, such as the tests. All of them can read the key. autopilot stops only a repo config file or a dev container env var from sending the key to another server. OpenCode does not read the repo's `opencode.json` or `.opencode/`. The agent starts without the `OPENCODE_*` and `XDG_*` env vars of the dev container. The OpenCode config folder in the container is a read-only folder of the host.
 
+## Use pi, Codex or Antigravity for a role
+
+Sign the harness in on the host (user), then set it for the role in `.github/autopilot.json`, as for OpenCode. Onboarding always uses Claude Code.
+
+| Harness | Sign-in | `autopilot login` | Model |
+| --- | --- | --- | --- |
+| `pi` | A subscription sign-in of pi (ChatGPT, GitHub Copilot), or a provider API key | `autopilot login pi`, or `autopilot login pi --api-key OPENAI_API_KEY` | `<provider>/<model>`, such as `openai/gpt-6` |
+| `codex` | A ChatGPT sign-in with a device code, or `OPENAI_API_KEY` | `autopilot login codex`, or `autopilot login codex --api-key OPENAI_API_KEY` | A Codex model, such as `gpt-6-codex` |
+| `antigravity` | `GEMINI_API_KEY` only | `autopilot login antigravity` | An Antigravity model, such as `gemini-4-neon-high` |
+
+- Codex: before the device code login, the user turns on device code login in the ChatGPT security settings (user). With a ChatGPT sign-in, Codex can add a `Co-authored-by` line to commits. autopilot refuses such a commit, so turn off commit attribution in the ChatGPT settings, or use an API key.
+- pi with a Claude Pro or Max sign-in bills extra usage per token, not the plan. Use Claude Code for a Claude subscription.
+- Antigravity is experimental. With no terminal, it can hang or stop with no answer. autopilot then stops the job at its timeout, or when the agent writes no result. Google does not allow its account sign-in in other tools, so it needs an API key.
+- A job gets a copy of the pi or Codex sign-in, not the host folder. When the harness renews its token, the host keeps the new one after the job. The sign-in is in `/var/lib/autopilot/<harness>-auth` (Linux) or `~/.autopilot/state/<harness>-auth` (macOS). To sign in again, run `autopilot login <harness>` again.
+
 ## Several hosts
 
 Run `autopilot setup --host <ssh-target> --name <name>` for each host, or steps 4 to 6 by hand. Pass `--host <name>` to act on a host that is not the default. Hosts can watch the same repos. The oldest claim comment on an issue decides which host works on it.

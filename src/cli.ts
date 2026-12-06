@@ -55,10 +55,11 @@ Commands that run on the client:
                               --config gives the answers (schema/setup.schema.json). With --yes, setup asks
                               nothing
   login [<harness>] [--api-key <NAME>]
-                              Sign a harness in on the host (default: claude). Claude Code runs
-                              claude setup-token on the host, in your terminal, and you paste the token it
-                              prints. OpenCode asks for a provider API key (--api-key names it, such as
-                              OPENAI_API_KEY). The secret goes to the host only
+                              Sign a harness in on the host (default: claude): claude, opencode, pi, codex
+                              or antigravity. Claude Code runs claude setup-token on the host, in your
+                              terminal, and you paste the token it prints. pi and Codex run their own sign-in
+                              on the host. --api-key NAME (such as OPENAI_API_KEY) asks for a provider API key
+                              instead; OpenCode and Antigravity need one. The secret goes to the host only
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
             [--api-key <NAME>]... [--version <tag> | --from-checkout]

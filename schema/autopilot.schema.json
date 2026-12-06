@@ -144,20 +144,20 @@
       "required": ["harness", "model"],
       "properties": {
         "harness": {
-          "description": "claude: Claude Code with the host's Claude token. opencode: OpenCode with a provider API key from secrets.api_keys in host.json.",
-          "enum": ["claude", "opencode"]
+          "description": "claude: Claude Code with the host's Claude token. opencode: OpenCode with a provider API key from secrets.api_keys in host.json. pi: pi with its sign-in (autopilot login pi) or a provider API key. codex: Codex with its ChatGPT sign-in (autopilot login codex) or OPENAI_API_KEY. antigravity (experimental): the Antigravity CLI with GEMINI_API_KEY.",
+          "enum": ["claude", "opencode", "pi", "codex", "antigravity"]
         },
         "model": {
-          "description": "Passed to the harness. claude: a Claude model, such as claude-sonnet-5-5. opencode: <provider>/<model>, such as anthropic/claude-sonnet-5-5.",
+          "description": "Passed to the harness. claude: a Claude model, such as claude-sonnet-5-5. opencode and pi: <provider>/<model>, such as anthropic/claude-sonnet-5-5.",
           "type": "string",
           "minLength": 1
         },
         "effort": {
-          "description": "claude: the --effort level. opencode: the model variant (<model>#<effort>), which the model must have.",
+          "description": "claude, antigravity: the --effort level. opencode: the model variant (<model>#<effort>), which the model must have. pi: the --thinking level. codex: model_reasoning_effort.",
           "enum": ["low", "medium", "high", "xhigh", "max"]
         }
       },
-      "if": { "properties": { "harness": { "const": "opencode" } } },
+      "if": { "properties": { "harness": { "enum": ["opencode", "pi"] } } },
       "then": { "properties": { "model": { "type": "string", "pattern": "^[^/#]+/[^#]+$" } } }
     },
     "skillList": {

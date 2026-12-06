@@ -6,7 +6,7 @@ export const CONFIG_PATH = ".github/autopilot.json";
 type Role = "planner" | "builder";
 
 export type Agent = {
-  harness: "claude" | "opencode";
+  harness: "claude" | "opencode" | "pi" | "codex" | "antigravity";
   model: string;
   effort?: "low" | "medium" | "high" | "xhigh" | "max";
 };

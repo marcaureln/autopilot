@@ -86,7 +86,7 @@ Each repo is configured in `.github/autopilot.json` ([schema](schema/autopilot.s
 | Block         | Today                                                                                                  | Possible later |
 | ------------- | ------------------------------------------------------------------------------------------------------ | -------------- |
 | Forge         | [GitHub](src/core/github.ts)                                                                           | GitLab         |
-| Agent harness | [Claude Code](src/harness/claude.ts) or [OpenCode](src/harness/opencode.ts), per role                  | Codex, pi      |
+| Agent harness | [Claude Code](src/harness/claude.ts), [OpenCode](src/harness/opencode.ts), [pi](src/harness/pi.ts), [Codex](src/harness/codex.ts) or [Antigravity](src/harness/antigravity.ts) (experimental), per role | -              |
 | Environment   | [The repo's dev container](src/core/environment.ts), with [guardrails](src/core/devcontainer.ts)       | -              |
 | Checks        | [Commands and scanners](src/core/checks.ts), on the host or in CI                                      | -              |
 | Risk          | [Rules](src/core/risk.ts) and [gates](src/core/gate.ts)                                                | -              |
