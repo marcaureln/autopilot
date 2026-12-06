@@ -4,6 +4,7 @@ import { CONFIG_DIR } from "../core/config-dir.ts";
 import { defaultHostName } from "../core/host.ts";
 import { addHost, checkHost, HOSTS_SCHEMA, nameOfTarget, nameProblem, NO_HOSTS, parseHosts, removeHost, resolveHost, setDefaultHost, type HostRef, type HostsFile } from "../core/hosts.ts";
 import { hostSetup, type HostSetupOptions } from "./client.ts";
+import { step } from "../core/style.ts";
 
 export const HOSTS_PATH = join(CONFIG_DIR, "hosts.json");
 
@@ -65,7 +66,7 @@ export async function hostsAdd(name: string, target: string, options: HostSetupO
   checkHostsFile();
   await hostSetup(target, options);
   const { isDefault } = saveHost(name, target);
-  console.log(`==> saved ${name} (${target}) in ${HOSTS_PATH}${isDefault ? ". It is the default host" : ""}`);
+  step(`saved ${name} (${target}) in ${HOSTS_PATH}${isDefault ? ". It is the default host" : ""}`);
 }
 
 export function hostsRemove(name: string): void {

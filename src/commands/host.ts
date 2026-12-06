@@ -7,6 +7,7 @@ import { loadHost, type Host } from "../core/host.ts";
 import { LOCAL_TARGET } from "../core/hosts.ts";
 import { hostLayout, LOCAL_LAYOUT, parseOS, type Layout } from "../core/layout.ts";
 import { RELEASE_TAG } from "../core/setup.ts";
+import { step } from "../core/style.ts";
 
 const RELEASE_REPO = "marcaureln/autopilot";
 // scripts/setup.sh and scripts/setup-macos.sh give the systemd unit and the launchd job this name.
@@ -88,12 +89,12 @@ export async function installRelease(remote: Connection, release: Release, docke
   const dir = remote.layout.release(release.kind === "github" ? release.tag : release.commit);
   const { shell, sudo } = remote;
   if ((await shell.run(`test -d ${dir}`)) !== 0) {
-    const [step, extract, input] =
+    const [action, extract, input] =
       release.kind === "github"
         ? [`download ${release.tag}`, `curl -fsSL https://github.com/${RELEASE_REPO}/archive/refs/tags/${release.tag}.tar.gz | tar -xz --no-same-owner --no-same-permissions --strip-components=1 -C ${dir}.tmp`, undefined]
         : [`upload ${release.commit}`, `tar -x --no-same-owner --no-same-permissions -C ${dir}.tmp`, release.archive()];
-    console.log(`==> ${step}`);
-    await must(shell, step, `${sudo}sh -c 'set -e; umask 022; rm -rf ${dir}.tmp; mkdir -p ${dir}.tmp; ${extract}; mv ${dir}.tmp ${dir}'`, input);
+    step(action);
+    await must(shell, action, `${sudo}sh -c 'set -e; umask 022; rm -rf ${dir}.tmp; mkdir -p ${dir}.tmp; ${extract}; mv ${dir}.tmp ${dir}'`, input);
   }
   // On macOS one user runs the service and the management commands, so no account gains rights from the release.
   if (remote.layout.os === "linux") await assertRootOnly(remote, dir);

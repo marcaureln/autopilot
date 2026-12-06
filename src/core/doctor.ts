@@ -1,3 +1,4 @@
+import { styleText } from "node:util";
 import type { Config } from "./config.ts";
 import { GRYPE_DB_MAX_AGE_MS, planChecks } from "./checks.ts";
 import { containerName } from "./docker.ts";
@@ -17,12 +18,18 @@ export const warn = (problem: string, fix: string): Verdict => ({ status: "warn"
 export const fail = (problem: string, fix: string): Verdict => ({ status: "fail", problem, fix });
 export const skipped = (reason: string): Verdict => ok(`skipped, ${reason}`);
 
-const STATUS_LABELS = { ok: "OK  ", warn: "WARN", fail: "FAIL" };
+const STATUS_LABELS = { ok: styleText("green", "OK  "), warn: styleText("yellow", "WARN"), fail: styleText("red", "FAIL") };
 
 export function formatResult(name: string, verdict: Verdict): string[] {
   const label = STATUS_LABELS[verdict.status];
-  if (verdict.status === "ok") return [`${label}  ${name}${verdict.note === undefined ? "" : `: ${verdict.note}`}`];
-  return [`${label}  ${name}`, ...verdict.problem.split("\n").map((line) => `      ${line}`), `      fix: ${verdict.fix}`];
+  if (verdict.status === "ok") return [`${label}  ${name}${verdict.note === undefined ? "" : styleText("dim", `: ${verdict.note}`)}`];
+  return [`${label}  ${styleText("bold", name)}`, ...verdict.problem.split("\n").map((line) => `      ${line}`), `      ${styleText("dim", "fix:")} ${styleText("cyan", verdict.fix)}`];
+}
+
+export const section = (title: string): string => styleText("bold", title);
+
+export function summary(failed: number): string {
+  return failed === 0 ? styleText("green", "No problem found.") : styleText("red", `${failed} check${failed === 1 ? "" : "s"} failed.`);
 }
 
 export async function runDoctor(checks: Check[], print: (line: string) => void): Promise<number> {

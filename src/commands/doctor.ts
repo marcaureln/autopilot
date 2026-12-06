@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { CHECKS_FAILED, fail, formatResult, ok, releaseVerdict, runDoctor, skipped, type Check } from "../core/doctor.ts";
+import { CHECKS_FAILED, fail, formatResult, ok, releaseVerdict, runDoctor, section, skipped, summary, type Check } from "../core/doctor.ts";
 import type { HostRef } from "../core/hosts.ts";
 import type { Repo } from "../core/repo.ts";
 import { installCommand, releaseId, requiredTools } from "../core/setup.ts";
@@ -94,12 +94,12 @@ async function hostSection(options: DoctorOptions, actionsSecrets: number | unde
   }
   if (!ref) {
     if (existsSync(options.hostFile)) {
-      console.log("\nHost (this machine)");
+      console.log(`\n${section("Host (this machine)")}`);
       return doctorHost(options.hostFile, options.repo, actionsSecrets);
     }
     return runDoctor([{ name: "host", run: async () => fail("no host is set, and this machine has no host file", "autopilot hosts add <name> <ssh-target | local>") }], console.log);
   }
-  console.log(`\nHost ${ref.savedName ?? ref.target}`);
+  console.log(`\n${section(`Host ${ref.savedName ?? ref.target}`)}`);
   const connection: { remote?: Connection; usable: boolean } = { usable: false };
   let failed = await runDoctor(connectionChecks(ref.target, ref.savedName, connection), console.log);
   if (!connection.usable) return failed;
@@ -111,10 +111,10 @@ async function hostSection(options: DoctorOptions, actionsSecrets: number | unde
 
 export async function doctor(options: DoctorOptions): Promise<number> {
   const { repo } = options;
-  console.log("Client");
+  console.log(section("Client"));
   let failed = await runDoctor(clientChecks(), console.log);
   failed += await hostSection(options, repo && actionsSecretCount(repo));
   if (!repo) for (const line of formatResult("repo", skipped("this folder is not a checkout of a GitHub repo: run doctor in one, or pass --repo <owner>/<repo>"))) console.log(line);
-  console.log(failed === 0 ? "\nNo problem found." : `\n${failed} check${failed === 1 ? "" : "s"} failed.`);
+  console.log(`\n${summary(failed)}`);
   return failed === 0 ? 0 : 1;
 }

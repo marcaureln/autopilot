@@ -10,6 +10,7 @@ import { addApiKeys, API_KEY_PREFIX, hostSecretFiles, parseHost, secretLabel, ty
 import { LOCAL_TARGET, RUN_HERE, type HostRef } from "../core/hosts.ts";
 import { RELEASE_TAG, releaseId } from "../core/setup.ts";
 import { connect, installRelease, latestRelease, must, reach, SERVICE, type Release, type Connection } from "./host.ts";
+import { step } from "../core/style.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 
@@ -59,15 +60,18 @@ export function openInBrowser(url: string): void {
 }
 
 // The client does not know the OS of the host. Host setup puts the command in these places.
-export function hostCommand(args: string[]): string {
+// The host writes to a pipe, so it drops the colors unless the client asks for them. sudo resets the
+// environment, so the variable goes through env.
+export function hostCommand(args: string[], color = false): string {
   const quoted = [`--host=${RUN_HERE}`, ...args].map(shellQuote).join(" ");
-  return `case $(uname -s) in Darwin) exec "$HOME/.autopilot/bin/autopilot" ${quoted} ;; *) exec sudo autopilot ${quoted} ;; esac`;
+  const env = color ? "env FORCE_COLOR=1 " : "";
+  return `case $(uname -s) in Darwin) exec ${env}"$HOME/.autopilot/bin/autopilot" ${quoted} ;; *) exec sudo ${env}autopilot ${quoted} ;; esac`;
 }
 
 // `input` goes to the host command on stdin, so a secret value never becomes an argument.
 export function forward(target: string, args: string[], input?: string): Promise<number> {
   const [program, through]: [string, string[]] = target === LOCAL_TARGET ? ["sh", ["-c"]] : ["ssh", [target]];
-  const command = [...through, hostCommand(args)];
+  const command = [...through, hostCommand(args, process.stdout.isTTY && !process.env.NO_COLOR)];
   const child = input === undefined ? spawn(program, command, { stdio: ["inherit", "pipe", "inherit"] }) : spawn(program, command, { stdio: ["pipe", "pipe", "inherit"] });
   // If the host command exits before it reads stdin, the exit code reports it: the EPIPE adds nothing.
   child.stdin?.on("error", () => undefined);
@@ -193,7 +197,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
     const text = addApiKeys(stdout, options.apiKeys);
     if (text === stdout) return host;
     const updated = parseHost(text, "the updated host.json");
-    console.log(`==> host.json (adds ${options.apiKeys.join(", ")})`);
+    step(`host.json (adds ${options.apiKeys.join(", ")})`);
     await must(remote.shell, "host.json", writeHostFile(remote, path, "644"), Buffer.from(text));
     return updated;
   }
@@ -201,7 +205,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
   if (options.appId !== undefined && !options.owner) throw new Error("the host has no host.json yet: pass --owner <login> with --app-id <id>");
   const text = addApiKeys(JSON.stringify(initialHostFile({ name: remote.name, owner: options.owner, appId: options.appId }), null, 2) + "\n", options.apiKeys);
   const host = parseHost(text, "the new host.json");
-  console.log(`==> host.json (new, host name ${host.name})`);
+  step(`host.json (new, host name ${host.name})`);
   await must(remote.shell, "host.json", writeHostFile(remote, path, "644"), Buffer.from(text));
   return host;
 }
@@ -214,7 +218,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   const host = await hostFile(remote, options);
   const files = hostSecretFiles(host.secrets, remote.layout);
   const missing = await missingSecrets(remote, files);
-  for (const file of files) if (!missing.includes(file)) console.log(`==> ${secretLabel(file.secret)}: already on the host`);
+  for (const file of files) if (!missing.includes(file)) step(`${secretLabel(file.secret)}: already on the host`);
 
   // The values come before the install, so the questions do not wait for it.
   const values: { file: HostSecretFile; value: string }[] = [];
@@ -222,7 +226,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
     const { secret } = file;
     const source = secret === "app_key" ? options.sources.app_key : secret === "claude_token" ? options.sources.claude_token : () => options.sources.api_key(secret.slice(API_KEY_PREFIX.length));
     if (!source) {
-      console.log(`==> ${secretLabel(secret)}: after the install, with autopilot login`);
+      step(`${secretLabel(secret)}: after the install, with autopilot login`);
       continue;
     }
     const value = await source();
@@ -234,7 +238,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
 
   // setup.sh makes the secrets folder and its group, so the files come after it.
   for (const { file, value } of values) {
-    console.log(`==> ${secretLabel(file.secret)}`);
+    step(`${secretLabel(file.secret)}`);
     await must(remote.shell, secretLabel(file.secret), writeSecretFile(remote, file.path), Buffer.from(value));
   }
   if (values.length > 0) {

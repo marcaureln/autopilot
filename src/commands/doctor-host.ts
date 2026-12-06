@@ -6,7 +6,7 @@ import { parseWatchEntry } from "../core/allow.ts";
 import { GRYPE_DB_VOLUME, GRYPE_IMAGE } from "../core/checks.ts";
 import { CONFIG_PATH, parseConfig, type Config } from "../core/config.ts";
 import { cliDevcontainer } from "../core/devcontainer-cli.ts";
-import { checkCommandsVerdict, ciJobsVerdict, diskVerdict, fail, grypeDbVerdict, labelsVerdict, memoryVerdict, ok, quotaVerdict, runDoctor, skipped, warn, workflowJobNames, workflowSecretsVerdict, type Check, type Verdict } from "../core/doctor.ts";
+import { checkCommandsVerdict, ciJobsVerdict, diskVerdict, fail, grypeDbVerdict, labelsVerdict, memoryVerdict, ok, quotaVerdict, runDoctor, section, skipped, warn, workflowJobNames, workflowSecretsVerdict, type Check, type Verdict } from "../core/doctor.ts";
 import { EnvironmentRefused, inspectEnvironment } from "../core/environment.ts";
 import type { GitHub } from "../core/github.ts";
 import { hostGitHub } from "../core/github-auth.ts";
@@ -211,7 +211,7 @@ export async function doctorHost(hostFile: string, repo: Repo | undefined, actio
   const state: State = {};
   let failed = await runDoctor(hostChecks(hostFile, state), console.log);
   if (!repo) return failed;
-  console.log(`\nRepo ${repo.owner}/${repo.name}`);
+  console.log(`\n${section(`Repo ${repo.owner}/${repo.name}`)}`);
   const work = mkdtempSync(join(tmpdir(), "autopilot-doctor-"));
   try {
     failed += await runDoctor(repoChecks(repo, state, work, actionsSecrets), console.log);
