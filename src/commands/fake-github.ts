@@ -185,7 +185,9 @@ export class FakeRepoGitHub implements RepoGitHub {
   async closeIssue(issue: number): Promise<void> {
     this.issue(issue).open = false;
   }
-  async ensureLabels(): Promise<void> {}
+  async ensureLabels(): Promise<string[]> {
+    return [];
+  }
   async readFile(path: string): Promise<string | undefined> {
     return path === CONFIG_PATH && this.config ? JSON.stringify(this.config) : undefined;
   }

@@ -2,6 +2,7 @@
 import { existsSync } from "node:fs";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
+import { createLabels } from "./commands/labels.ts";
 import { clientVersion, forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, showVersion, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
 import { githubLogin } from "./commands/github-login.ts";
@@ -34,6 +35,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               Watch an account, org or repo for issues with the autopilot label. If the App
                               is not installed there, print its install page. --remove stops watching it.
                               With no argument, show what the host watches
+  labels                      Create the autopilot labels that the repo of --repo does not have. The host
+                              also creates them at the first issue with the autopilot label
   start                       Start the service and show its status
   stop                        Stop the service until the next start or restart of the host
   status                      Show the service, release, watched entries and last logs
@@ -105,7 +108,7 @@ Options:
 
 The hosts file is ~/.config/autopilot/hosts.json ($XDG_CONFIG_HOME/autopilot/hosts.json). It holds no secret.`;
 
-const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update", "github"];
+const HOST_COMMANDS = ["watch", "labels", "start", "stop", "status", "logs", "update", "github"];
 
 // A typo in an option gets one line and the help hint, not a stack trace.
 function parseCommandLine<T extends ParseArgsConfig>(config: T): ReturnType<typeof parseArgs<T>> {
@@ -191,6 +194,8 @@ async function main(): Promise<void> {
     if (target) {
       if (command === "update") await selfUpdate();
       const options = [
+        // The host has no checkout, so the client names the repo.
+        ...(command === "labels" ? ["--repo", `${targetRepo().owner}/${targetRepo().name}`] : []),
         ...(values.since ? ["--since", values.since] : []),
         ...(values.remove ? ["--remove"] : []),
         ...(values.audit ? ["--audit"] : []),
@@ -235,6 +240,9 @@ async function main(): Promise<void> {
     case "github":
       if (positionals[1] !== "login" || positionals.length > 2) throw new Error("usage: autopilot github login");
       await githubLogin(hostFile, auditLog);
+      break;
+    case "labels":
+      await createLabels(hostFile, targetRepo(), auditLog);
       break;
     case "watch": {
       const entry = positionals[1];

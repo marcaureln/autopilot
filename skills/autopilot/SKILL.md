@@ -217,6 +217,7 @@ autopilot status                  # service, release, watched entries, last 20 l
 autopilot logs [--since 1h]       # service log, default: last 100 lines
 autopilot logs --audit [--since 1d]   # JSON audit events: secret reads, gates, merges
 autopilot watch example-org/app   # or a whole account: autopilot watch example-org
+autopilot labels --repo example-org/app   # create the autopilot labels now, not at the first issue
 autopilot watch example-org/app --remove
 autopilot watch                   # list what the host watches
 autopilot stop                    # stop the service; autopilot start starts it again

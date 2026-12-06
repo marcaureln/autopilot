@@ -90,12 +90,12 @@ test("rate limit verdict looks at core and search", () => {
   assert.deepEqual(quotaVerdict({ core: quota(5000), search: quota(2, 30) }), fail("the search quota has 2 of 30 calls left until 2026-01-01T01:00:00.000Z", "wait for the reset (the host polls again by itself), or stop the host until then with autopilot stop"));
 });
 
-test("labels verdict names the missing labels and the commands that create them", () => {
+test("labels verdict names the missing labels and the command that creates them", () => {
   assert.deepEqual(labelsVerdict(LABELS.map((label) => label.name), "o/r"), ok());
   const verdict = labelsVerdict(["autopilot", "bug"], "o/r");
   assert.equal(verdict.status, "warn");
   assert.ok(verdict.status === "warn" && verdict.problem.startsWith("missing labels: autopilot:working"));
-  assert.ok(verdict.status === "warn" && verdict.fix.startsWith('gh label create autopilot:working --repo o/r --color '));
+  assert.ok(verdict.status === "warn" && verdict.fix === "autopilot labels --repo o/r");
 });
 
 const workflowCases: { name: string; text: string; expected: string[] }[] = [

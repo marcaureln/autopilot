@@ -82,7 +82,7 @@ export function labelsVerdict(existing: string[], repo: string): Verdict {
   if (missing.length === 0) return ok();
   return warn(
     `missing labels: ${missing.map((label) => label.name).join(", ")}`,
-    missing.map((label) => `gh label create ${label.name} --repo ${repo} --color ${label.color} --description "${label.description}"`).join("; "),
+    `autopilot labels --repo ${repo}`,
   );
 }
 
