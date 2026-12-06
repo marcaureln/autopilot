@@ -7,16 +7,22 @@ import type { Devcontainer } from "../core/devcontainer-cli.ts";
 import { ensureImage, runContainer, type Mount } from "../core/docker.ts";
 import { PROMPT_FILE, RUN_DIR, shellEnvFile, type AgentFeature } from "../core/environment.ts";
 import type { Host } from "../core/host.ts";
+import { antigravity } from "./antigravity.ts";
 import { claude } from "./claude.ts";
+import { codex } from "./codex.ts";
 import { opencode } from "./opencode.ts";
+import { pi } from "./pi.ts";
 import type { Credentials, Harness } from "./types.ts";
 
-export const HARNESSES: Record<Agent["harness"], Harness> = { claude, opencode };
+export const HARNESSES: Record<Agent["harness"], Harness> = { claude, opencode, pi, codex, antigravity };
+
+export const harnessName = (harness: Harness): string => basename(harness.dockerDir);
+
 
 export async function agentImage(harness: Harness): Promise<string> {
   const hash = createHash("sha256");
   for (const file of harness.imageFiles) hash.update(readFileSync(join(harness.dockerDir, file)));
-  const tag = `autopilot-${basename(harness.dockerDir)}:${hash.digest("hex").slice(0, 12)}`;
+  const tag = `autopilot-${harnessName(harness)}:${hash.digest("hex").slice(0, 12)}`;
   await ensureImage(tag, harness.dockerDir);
   return tag;
 }
@@ -67,7 +73,8 @@ export async function runAgent(job: ImageRun): Promise<void> {
 
 export function devcontainerSetup(harness: Harness, jobDir: string, runDir: string, skillsDir: string, configDir: string | undefined): { mounts: Mount[]; feature: AgentFeature } {
   return {
-    mounts: [{ source: runDir, target: RUN_DIR, readonly: true }, harness.managedConfig, ...harness.mounts(skillsDir, configDir, jobDir)],
+    // The managed config comes last: it can sit inside a config folder that another mount gives.
+    mounts: [{ source: runDir, target: RUN_DIR, readonly: true }, ...harness.mounts(skillsDir, configDir, jobDir), ...(harness.managedConfig ? [harness.managedConfig] : [])],
     feature: { id: harness.featureId, source: join(harness.dockerDir, "feature"), version: harness.version() },
   };
 }

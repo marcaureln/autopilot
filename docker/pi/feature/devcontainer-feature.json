@@ -1,0 +1,9 @@
+{
+  "id": "autopilot-pi",
+  "version": "1.0.0",
+  "name": "pi for autopilot",
+  "description": "Installs one exact version of the pi coding agent from its release binary, checked against a pinned SHA-256. It needs no Node, but a glibc image.",
+  "options": {
+    "version": { "type": "string", "default": "", "description": "Exact pi version, such as 1.8.0" }
+  }
+}

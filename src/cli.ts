@@ -2,30 +2,29 @@
 import { existsSync } from "node:fs";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
-import { alias } from "./commands/alias.ts";
-import { appCreate } from "./commands/app.ts";
-import { clientClaudeToken, forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
+import { forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
-import { claimId } from "./core/claim.ts";
+import { githubLogin } from "./commands/github-login.ts";
+import { clientLogin, hostLogin, LOGIN_USAGE, parseHarness } from "./commands/login.ts";
 import { CHECKS_FAILED } from "./core/doctor.ts";
 import { doctorHost } from "./commands/doctor-host.ts";
 import { init } from "./commands/init.ts";
 import { showAudit, showLogs, showStatus, startService, stopService, update } from "./commands/host.ts";
-import { findHost, hostsAdd, hostsDefault, hostsRemove, HOSTS_USAGE, listHosts, nameToSave } from "./commands/hosts.ts";
+import { findHost, hostsAdd, hostsDefault, hostsRemove, HOSTS_USAGE, listHosts } from "./commands/hosts.ts";
 import { run } from "./commands/run.ts";
-import { hostSecrets, parseSecretsCommand, secrets, sendSecrets } from "./commands/secrets.ts";
+import { hostSecrets, parseSecretsCommand, sendSecrets } from "./commands/secrets.ts";
 import { setup } from "./commands/setup.ts";
 import { auditLog, serviceLog } from "./core/audit.ts";
 import { runBuilder } from "./core/builder.ts";
 import { grypeDbUpdater, runChecks } from "./core/checks.ts";
 import { cliDevcontainer } from "./core/devcontainer-cli.ts";
-import { createGitHub } from "./core/github.ts";
+import { hostGitHub } from "./core/github-auth.ts";
 import { runOnboarder } from "./core/onboarder.ts";
 import { API_KEY_NAME, HOST_FILE, loadHost } from "./core/host.ts";
 import type { HostRef } from "./core/hosts.ts";
 import { runPlanner } from "./core/planner.ts";
 import { detectRepo, type Repo } from "./core/repo.ts";
-import { readSecret, type Backend } from "./core/secrets.ts";
+import { readSecret } from "./core/secrets.ts";
 
 const USAGE = `Usage: autopilot <command> [options]
 
@@ -41,26 +40,32 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
   logs [--audit] [--since <time>]
                               Show the service log (default: last 100 lines), or with --audit the audit
                               trail (default: --since 1d)
-  update [--version <tag>]    Install a release from GitHub (default: the latest) and restart
+  github login                Sign the host in to GitHub as you, for the autopilot GitHub App. It prints a
+                              code and opens the GitHub page where you type it. The token stays on the host
+  update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
+                              the host, and restart the service
 
 Commands that run on the client:
-  setup [--config <file> --yes] [--backend op]
-                              Set up everything in one wizard: prerequisites, the GitHub App, a host and its
-                              secrets, the watched entries, a first repo and the alias. With no --host, it
-                              uses the default host. It saves the host in the hosts file, under --name. Run it again to fix what is missing. --config gives the answers
-                              (schema/setup.schema.json). With --yes, setup asks nothing. With --backend op,
-                              the secrets go to 1Password
-  app create [--key-out <path> | --backend op] [--no-workflows]
-                              Create your GitHub App in the browser (GitHub's App manifest flow). The private
-                              key goes to a 0600 file: ~/.config/autopilot/app-key.pem, where hosts add finds
-                              it, or the --key-out path. With --backend op, it goes to 1Password (vault autopilot).
-                              The App can change GitHub Actions workflows. --no-workflows leaves out that permission
+  setup [--own-app] [--config <file> --yes]
+                              Set up a host in one wizard: install it, sign it in to GitHub with the
+                              autopilot GitHub App (you type a code on GitHub), sign Claude Code in on the host,
+                              and watch your account. With no --host, it uses the default host, else it asks.
+                              It saves the host in the hosts file, under --name. Run it again to fix what is
+                              missing. --own-app creates or reuses your own GitHub App instead (needs gh).
+                              --config gives the answers (schema/setup.schema.json). With --yes, setup asks
+                              nothing
+  login [<harness>] [--api-key <NAME>]
+                              Sign a harness in on the host (default: claude): claude, opencode, pi, codex
+                              or antigravity. Claude Code runs claude setup-token on the host, in your
+                              terminal, and you paste the token it prints. pi and Codex run their own sign-in
+                              on the host. --api-key NAME (such as OPENAI_API_KEY) asks for a provider API key
+                              instead; OpenCode and Antigravity need one. The secret goes to the host only
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
             [--api-key <NAME>]... [--version <tag> | --from-checkout]
                               Write host.json if it is missing, install a release (or the current commit),
                               and push each host secret that the host does not have: the App key (--app-key,
-                              else the key that app create saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
+                              else the key that setup saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
                               else a hidden prompt). --api-key adds a provider key for OpenCode to host.json (NAME is the env var,
                               such as OPENAI_API_KEY) and pushes its value ($NAME, else a hidden prompt).
                               Then save the host in the hosts file. The first host saved
@@ -76,16 +81,12 @@ Commands that run on the client:
                               path) for the agent and for skills.planner and skills.builder. --notes adds
                               your own instructions to the prompt. With a host, also watch the repo there.
                               The agent uses the Claude token in $CLAUDE_CODE_OAUTH_TOKEN, else asks for it
-                              (with --backend op, it reads it from 1Password)
   secrets set <NAME>          Save a secret of the repo on the host (hidden prompt, or stdin). The checks
                               that run a command get it
   secrets set --from-env <file>
                               The same for every key in a .env file
   secrets list                Show the names of the repo's secrets
   secrets rm <NAME>           Remove a secret
-  self-update [--version <tag>]
-                              Install a release of this CLI (default: the latest), as install.sh does
-  alias [<name>] [--remove]   Add "alias <name>=autopilot" (default: ap) to the rc file of $SHELL
   doctor                      Find out why it does not work. It checks this machine, the host and the repo
                               (--repo, else this checkout), and for each problem prints the command that
                               fixes it. It changes nothing. Exit code 1 if a check fails
@@ -94,16 +95,14 @@ Options:
   --host <name | ssh-target>
                        Host to act on: a name of the hosts file, an SSH target, or "local" for this machine
                        (default: $AUTOPILOT_HOST, else the default host of the hosts file)
-  --name <name>        Name to save the host under, for setup and host setup (default: the host part of
+  --name <name>        Name to save the host under, for setup (default: the host part of
                        its SSH target, or the short hostname for "local")
   --config <path>      Host file, on the host (default: ${HOST_FILE}). For setup, the setup file
   --repo <owner>/<repo>  Repo of a repo command (default: the origin remote of this checkout)
-  --backend env|op     Where secrets go. env (default): files on the host. op: 1Password, with op://
-                       references in host.json and .github/autopilot.json
 
 The hosts file is ~/.config/autopilot/hosts.json ($XDG_CONFIG_HOME/autopilot/hosts.json). It holds no secret.`;
 
-const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update"];
+const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update", "github"];
 
 // A typo in an option gets one line and the help hint, not a stack trace.
 function parseCommandLine<T extends ParseArgsConfig>(config: T): ReturnType<typeof parseArgs<T>> {
@@ -131,16 +130,14 @@ const { values, positionals } = parseCommandLine({
     "app-id": { type: "string" },
     "from-checkout": { type: "boolean", default: false },
     repo: { type: "string" },
-    backend: { type: "string" },
     "from-env": { type: "string" },
     "actions-secrets": { type: "string" },
     skill: { type: "string", multiple: true, default: [] },
     notes: { type: "string" },
     remove: { type: "boolean", default: false },
-    "key-out": { type: "string" },
-    "no-workflows": { type: "boolean", default: false },
     "app-key": { type: "string" },
     "api-key": { type: "string", multiple: true, default: [] },
+    "own-app": { type: "boolean", default: false },
     yes: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -162,13 +159,7 @@ function hostSetupOptions(): HostSetupOptions {
     claude_token: () => readClaudeToken(interactive),
     api_key: (name: string) => readApiKey(name, interactive),
   };
-  return { owner: values.owner, appId, version: values.version, fromCheckout: values["from-checkout"], backend: secretsBackend(), apiKeys: values["api-key"], sources };
-}
-
-function secretsBackend(): Backend {
-  const backend = values.backend ?? "env";
-  if (backend !== "env" && backend !== "op") throw new Error(`--backend ${backend} is not a backend: env (the default) or op`);
-  return backend;
+  return { owner: values.owner, appId, version: values.version, fromCheckout: values["from-checkout"], apiKeys: values["api-key"], sources };
 }
 
 function optionalRepo(): Repo | undefined {
@@ -194,6 +185,7 @@ async function main(): Promise<void> {
   if (HOST_COMMANDS.includes(command) && !(command === "start" && values.foreground)) {
     const target = selectedHost()?.target;
     if (target) {
+      if (command === "update") await selfUpdate(values.version);
       const options = [
         ...(values.since ? ["--since", values.since] : []),
         ...(values.version ? ["--version", values.version] : []),
@@ -213,18 +205,17 @@ async function main(): Promise<void> {
         break;
       }
       const host = loadHost(hostFile);
-      const privateKey = readSecret(host.secrets.app_key, "start: GitHub App key", auditLog);
+      const { github, claimId } = hostGitHub(host, "start: GitHub App key", auditLog);
       const credentials = {
         claudeToken: readSecret(host.secrets.claude_token, "start: token for the agent containers", auditLog),
         apiKeys: Object.fromEntries(Object.entries(host.secrets.api_keys ?? {}).map(([name, reference]) => [name, readSecret(reference, `start: ${name} for the agent containers`, auditLog)])),
       };
-      const github = createGitHub({ appId: host.app_id, privateKey }, auditLog);
       await run(
         {
           github,
           host,
           audit: auditLog,
-          claimId: claimId(host.name, privateKey),
+          claimId: claimId(),
           idle: grypeDbUpdater(host.limits, auditLog),
           plan: (job) => runPlanner(job, { credentials, audit: auditLog }),
           build: (job) => runBuilder({ ...job, credentials, devcontainer: cliDevcontainer, audit: auditLog }),
@@ -237,6 +228,10 @@ async function main(): Promise<void> {
     }
     case "stop":
       stopService();
+      break;
+    case "github":
+      if (positionals[1] !== "login" || positionals.length > 2) throw new Error("usage: autopilot github login");
+      await githubLogin(hostFile, auditLog);
       break;
     case "watch": {
       const entry = positionals[1];
@@ -256,20 +251,24 @@ async function main(): Promise<void> {
       await update(hostFile, values.version);
       break;
     case "init": {
-      const backend = secretsBackend();
-      await init({ repo: targetRepo(), host: selectedHost()?.target, skills: values.skill, notesFile: values.notes, claudeToken: () => clientClaudeToken(backend, process.stdin.isTTY) });
+      await init({ repo: targetRepo(), host: selectedHost()?.target, skills: values.skill, notesFile: values.notes, claudeToken: () => readClaudeToken(process.stdin.isTTY) });
+      break;
+    }
+    case "login": {
+      if (positionals.length > 2) throw new Error(LOGIN_USAGE);
+      const harness = parseHarness(positionals[1]);
+      const target = selectedHost()?.target;
+      if (target) process.exitCode = await clientLogin(target, harness, values["api-key"][0]);
+      else if (!existsSync(hostFile)) throw new Error("the harness signs in on a host: add a host with autopilot hosts add, or pass --host");
+      else await hostLogin(hostFile, harness, values["api-key"][0], auditLog);
       break;
     }
     case "secrets": {
       const command = parseSecretsCommand(positionals.slice(1), values["from-env"]);
-      if (secretsBackend() === "op") {
-        await secrets(command, targetRepo());
-        break;
-      }
       const target = selectedHost()?.target;
       // `import` is what the client sends: it always runs here, on the host.
       if (target && command.action !== "import") process.exitCode = await sendSecrets(target, command, targetRepo());
-      else if (!existsSync(hostFile)) throw new Error("the env backend keeps the secrets on a host: add a host with autopilot hosts add, or pass --host");
+      else if (!existsSync(hostFile)) throw new Error("the secrets live on a host: add a host with autopilot hosts add, or pass --host");
       else await hostSecrets(command, targetRepo(), auditLog);
       break;
     }
@@ -282,16 +281,8 @@ async function main(): Promise<void> {
       else throw new Error(HOSTS_USAGE);
       break;
     }
-    case "host": {
-      const named = positionals[1] === "setup" ? selectedHost() : undefined;
-      if (!named) throw new Error("usage: autopilot hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>] [--api-key <NAME>]...");
-      const name = nameToSave(named, values.name);
-      console.log(`note: autopilot hosts add ${name} ${named.target} replaces host setup`);
-      await hostsAdd(name, named.target, hostSetupOptions());
-      break;
-    }
     case "setup":
-      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], backend: values.backend === undefined ? undefined : secretsBackend(), appKey: values["app-key"] });
+      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
       break;
     case "doctor":
       process.exitCode = await doctor({ hostFile, host: selectedHost, repo: optionalRepo() });
@@ -302,16 +293,6 @@ async function main(): Promise<void> {
       process.exitCode = (await doctorHost(hostFile, values.repo === undefined ? undefined : targetRepo(), actionsSecrets)) === 0 ? 0 : CHECKS_FAILED;
       break;
     }
-    case "app":
-      if (positionals[1] !== "create" || positionals.length > 2) throw new Error("usage: autopilot app create [--key-out <path> | --backend op] [--no-workflows]");
-      await appCreate({ keyOut: values["key-out"], backend: secretsBackend(), workflows: !values["no-workflows"] });
-      break;
-    case "self-update":
-      await selfUpdate(values.version);
-      break;
-    case "alias":
-      alias(positionals[1], values.remove);
-      break;
     default:
       console.log(USAGE);
       process.exitCode = values.help ? 0 : 1;

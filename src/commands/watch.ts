@@ -1,17 +1,16 @@
 import { renameSync, writeFileSync } from "node:fs";
 import { addWatchEntry, parseWatchEntry, removeWatchEntry } from "../core/allow.ts";
 import type { Audit } from "../core/audit.ts";
-import { createGitHub } from "../core/github.ts";
+import { hostGitHub } from "../core/github-auth.ts";
 import { HOST_FILE, loadHost, type Host } from "../core/host.ts";
-import { readSecret } from "../core/secrets.ts";
 import { restartService } from "./host.ts";
 
-function writeHost(path: string, host: Host): void {
+export function writeHost(path: string, host: Host): void {
   writeFileSync(`${path}.tmp`, JSON.stringify(host, null, 2) + "\n", { mode: 0o644 });
   renameSync(`${path}.tmp`, path);
 }
 
-function restart(path: string): void {
+export function restart(path: string): void {
   if (path !== HOST_FILE) return console.log("restart `autopilot start --foreground` to apply the change");
   restartService();
 }
@@ -29,7 +28,7 @@ async function installUrl(slug: string, owner: string): Promise<string> {
 export async function watch(path: string, value: string, audit: Audit): Promise<void> {
   const entry = parseWatchEntry(value);
   const host = loadHost(path);
-  const github = createGitHub({ appId: host.app_id, privateKey: readSecret(host.secrets.app_key, "watch: check the App installation", audit) }, audit);
+  const { github } = hostGitHub(host, "watch: check the App installation", audit);
   if ((await github.findInstallation(entry)) === undefined) {
     console.log(`The App is not installed for ${value}. Install it${entry.repo ? "" : " on All repositories"}. The host starts to poll it at the next loop.`);
     console.log(`open: ${await installUrl(await github.appSlug(), entry.owner)}`);

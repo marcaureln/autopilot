@@ -5,9 +5,10 @@ export type HostOS = "linux" | "darwin";
 export type Layout = {
   os: HostOS;
   hostFile: string;
-  opToken: string;
-  // The env backend: one file per host secret, and repos/<owner>_<repo>.env per repo.
+  // One file per host secret, and repos/<owner>_<repo>.env per repo. Root writes them.
   secretsDir: string;
+  // Files that the service writes itself, such as the GitHub sign-in that it renews.
+  stateDir: string;
   skillsDir: string;
   release: (id: string) => string;
   current: string;
@@ -27,8 +28,8 @@ export function hostLayout(os: HostOS, home: string): Layout {
     return {
       os,
       hostFile: "/etc/autopilot/host.json",
-      opToken: "/etc/autopilot/op-token",
       secretsDir: "/etc/autopilot/secrets",
+      stateDir: "/var/lib/autopilot",
       skillsDir: "/etc/autopilot/skills",
       release: (id) => `/opt/autopilot-${id}`,
       current: "/opt/autopilot",
@@ -44,8 +45,8 @@ export function hostLayout(os: HostOS, home: string): Layout {
   return {
     os,
     hostFile: `${dir}/host.json`,
-    opToken: `${dir}/op-token`,
     secretsDir: `${dir}/secrets`,
+    stateDir: `${dir}/state`,
     skillsDir: `${dir}/skills`,
     release: (id) => `${dir}/releases/${id}`,
     current: `${dir}/current`,

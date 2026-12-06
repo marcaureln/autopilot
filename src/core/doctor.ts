@@ -72,7 +72,7 @@ export function releaseVerdict(client: string | undefined, host: string, target:
   if (client === undefined) return ok(`the host runs ${host}, this client runs from a checkout`);
   if (client === host) return ok(host);
   const problem = `this client is ${client}, the host runs ${host}`;
-  return fail(problem, isNewer(host, client) ? `autopilot self-update --version ${host}` : `autopilot update --host ${target} --version ${client}`);
+  return fail(problem, isNewer(host, client) ? `autopilot update --version ${host}` : `autopilot update --host ${target} --version ${client}`);
 }
 
 const LOW_QUOTA = 0.1;

@@ -30,8 +30,7 @@ import {
   type ValidateResult,
 } from "./onboarding.ts";
 import { ONBOARDING_BRANCH, type Repo } from "./repo.ts";
-import { refusedSecrets } from "./repo-secrets.ts";
-import { readSecret } from "./secrets.ts";
+import { readRepoSecrets } from "./secrets.ts";
 import { prepareAgent } from "./skills.ts";
 import { pushBranch, readAgentFile, repoUrl, shallowClone, writeRepoFile } from "./workspace.ts";
 
@@ -130,17 +129,13 @@ async function validateEnvironment(setup: OnboardingSetup, config: Config): Prom
     await devcontainer.cutNetwork(up.containerId);
     const results: ValidateResult[] = [{ check: "install", outcome: "passed" }];
     const baseline: Baseline = {};
-    const refused = refusedSecrets(repo, config.secrets);
-    const own = Object.entries(config.secrets).filter(([name]) => !refused.includes(name));
+    const secrets = readRepoSecrets(repo, "onboarding: test check", audit);
     // Lint output can go into the committed baseline, so only the test check gets the secrets, and it runs last.
     const plans = planChecks(config.verify.required, config.verify.commands).flatMap((plan) => (plan.kind === "command" ? [plan] : []));
     for (const plan of plans.toSorted((a, b) => Number(a.check === "test") - Number(b.check === "test"))) {
       say(`==> ${plan.check}: ${plan.command}`);
-      const withSecrets = plan.check === "test" && own.length > 0;
-      if (withSecrets) {
-        const secrets = Object.fromEntries(own.map(([name, reference]) => [name, readSecret(reference, "onboarding: test check", audit)]));
-        writeFileSync(join(runDir, SECRETS_NAME), shellEnvFile(secrets), { mode: 0o600, flag: "wx" });
-      }
+      const withSecrets = plan.check === "test" && Object.keys(secrets).length > 0;
+      if (withSecrets) writeFileSync(join(runDir, SECRETS_NAME), shellEnvFile(secrets), { mode: 0o600, flag: "wx" });
       const result = await devcontainer.exec(up.containerId, checkCommand(plan.command, up.workspaceFolder, withSecrets), { timeoutMs: deadline - Date.now() });
       const lines = BASELINE_CHECKS.includes(plan.check) && !result.timedOut && !result.truncated ? knownFailureLines(result.output) : [];
       if (result.exit === 0 && !result.timedOut) results.push({ check: plan.check, outcome: "passed" });

@@ -8,31 +8,27 @@ import { CONFIG_DIR } from "../core/config-dir.ts";
 import { createGitHub, type AppInfo } from "../core/github.ts";
 import { addApiKeys, API_KEY_PREFIX, hostSecretFiles, parseHost, secretLabel, type Host, type HostSecret, type HostSecretFile } from "../core/host.ts";
 import { LOCAL_TARGET, RUN_HERE } from "../core/hosts.ts";
-import { SECRETS_VAULT } from "../core/repo-secrets.ts";
-import { OP_UNAVAILABLE, readSecret, type Backend } from "../core/secrets.ts";
 import { connect, installRelease, latestRelease, must, parseTag, SERVICE, type Release, type Connection } from "./host.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
 const HOST_SCHEMA = "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/host.schema.json";
-export const APP_KEY_ITEM = "github-app-private-key";
-export const APP_KEY_FILE = "app.pem";
-export const CLAUDE_TOKEN_ITEM = "claude-token";
-export const OP_TOKEN_ITEM = "op-service-account-token";
-const OP_TOKEN_REFERENCE = `op://${SECRETS_VAULT}/${OP_TOKEN_ITEM}/password`;
-export const HOST_SECRETS: Record<Backend, Host["secrets"]> = {
-  env: { app_key: "file:app-key.pem", claude_token: "file:claude-token" },
-  op: { app_key: `op://${SECRETS_VAULT}/${APP_KEY_ITEM}/${APP_KEY_FILE}`, claude_token: `op://${SECRETS_VAULT}/${CLAUDE_TOKEN_ITEM}/credential` },
-};
+const APP_KEY_SECRET = "file:app-key.pem";
+const CLAUDE_TOKEN_SECRET = "file:claude-token";
 export const APP_KEY_PATH = join(CONFIG_DIR, "app-key.pem");
 
 export function shellQuote(arg: string): string {
   return `'${arg.replaceAll("'", `'\\''`)}'`;
 }
 
-// Forwarded output can carry text from GitHub or from agents, so the client opens only the page that `watch` prints.
+// Forwarded output can carry text from GitHub or from agents, so the client opens only the pages that
+// `watch` and `github login` print.
+const PAGES = new Map([
+  ["watch", /^open: (https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new\/permissions\?target_id=\d+)$/],
+  ["github", /^open: (https:\/\/github\.com\/login\/device|https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new)$/],
+]);
+
 export function urlToOpen(command: string, line: string): string | undefined {
-  if (command !== "watch") return undefined;
-  return /^open: (https:\/\/github\.com\/apps\/[a-z0-9-]+\/installations\/new\/permissions\?target_id=\d+)$/.exec(line)?.[1];
+  return PAGES.get(command)?.exec(line)?.[1];
 }
 
 export function openInBrowser(url: string): void {
@@ -90,7 +86,7 @@ export function readKeyFile(path: string): string {
 export async function readAppKey(path: string | undefined, interactive: boolean): Promise<string> {
   let file = path ?? (existsSync(APP_KEY_PATH) ? APP_KEY_PATH : undefined);
   if (!file) {
-    if (!interactive) throw new Error(`no GitHub App key: pass --app-key <pem file> (the app_key field of the setup file) with the private key of the App, or create the App with autopilot app create`);
+    if (!interactive) throw new Error(`no GitHub App key: pass --app-key <pem file> (the app_key field of the setup file) with the private key of the App, or create the App with autopilot setup`);
     const answer = await text({ message: "Path of the App's private key file (.pem)", validate: (input) => (existsSync(input ?? "") ? undefined : "No file at this path") });
     if (isCancel(answer)) throw new Error("cancelled");
     file = answer;
@@ -111,10 +107,6 @@ export async function readClaudeToken(interactive: boolean): Promise<string> {
   return token.trim();
 }
 
-export async function clientClaudeToken(backend: Backend, interactive: boolean): Promise<string> {
-  return backend === "op" ? readSecret(HOST_SECRETS.op.claude_token, "init: token for the onboarding agent", noAudit) : readClaudeToken(interactive);
-}
-
 export async function readApiKey(name: string, interactive: boolean): Promise<string> {
   const fromEnv = process.env[name]?.trim();
   if (fromEnv) return fromEnv;
@@ -124,7 +116,8 @@ export async function readApiKey(name: string, interactive: boolean): Promise<st
   return key.trim();
 }
 
-export type SecretSources = { app_key: () => Promise<string>; claude_token: () => Promise<string>; api_key: (name: string) => Promise<string> };
+// No claude_token: the person signs Claude in on the host after the install, with autopilot login.
+type SecretSources = { app_key: () => Promise<string>; claude_token?: () => Promise<string>; api_key: (name: string) => Promise<string> };
 
 // The service user reads the host secrets through the group of the secrets folder, as it reads the repo files.
 export function writeSecretFile(remote: Pick<Connection, "layout" | "sudo">, path: string): string {
@@ -140,13 +133,13 @@ export async function missingSecrets(remote: Connection, files: HostSecretFile[]
   return missing;
 }
 
-function initialHostFile({ name, owner, appId, backend }: { name: string; owner: string; appId: number; backend: Backend }): Host {
+// Without an App id, the host uses the autopilot App, and autopilot github login adds the owner.
+function initialHostFile({ name, owner, appId }: { name: string; owner: string | undefined; appId: number | undefined }): Host {
   return {
     $schema: HOST_SCHEMA,
     name,
-    app_id: appId,
-    secrets: HOST_SECRETS[backend],
-    owners: [owner],
+    ...(appId === undefined ? { secrets: { claude_token: CLAUDE_TOKEN_SECRET } } : { app_id: appId, secrets: { app_key: APP_KEY_SECRET, claude_token: CLAUDE_TOKEN_SECRET } }),
+    owners: owner === undefined ? [] : [owner],
     allow: [],
     docker: "rootless",
     poll_interval_seconds: 60,
@@ -169,7 +162,7 @@ function checkoutRelease(): Release {
 // An exit code the shell script uses for "no such file", so that other failures stay visible.
 const NOT_FOUND = 3;
 
-async function hostFile(remote: Connection, options: { owner?: string; appId?: number; backend: Backend; apiKeys: string[] }): Promise<Host> {
+async function hostFile(remote: Connection, options: { owner?: string; appId?: number; apiKeys: string[] }): Promise<Host> {
   const path = remote.layout.hostFile;
   const { code, stdout } = await remote.shell.capture(`${remote.sudo}sh -c 'test -e ${path} || exit ${NOT_FOUND}; cat ${path}'`);
   if (code === 0) {
@@ -182,15 +175,15 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
     return updated;
   }
   if (code !== NOT_FOUND) throw new Error(`autopilot could not read ${path} on the host (exit ${code}). See the message above.`);
-  if (!options.owner || !options.appId) throw new Error("the host has no host.json yet: pass --owner <login> --app-id <id>");
-  const text = addApiKeys(JSON.stringify(initialHostFile({ name: remote.name, owner: options.owner, appId: options.appId, backend: options.backend }), null, 2) + "\n", options.apiKeys);
+  if (options.appId !== undefined && !options.owner) throw new Error("the host has no host.json yet: pass --owner <login> with --app-id <id>");
+  const text = addApiKeys(JSON.stringify(initialHostFile({ name: remote.name, owner: options.owner, appId: options.appId }), null, 2) + "\n", options.apiKeys);
   const host = parseHost(text, "the new host.json");
   console.log(`==> host.json (new, host name ${host.name})`);
   await must(remote.shell, "host.json", writeHostFile(remote, path, "644"), Buffer.from(text));
   return host;
 }
 
-export type HostSetupOptions = { owner?: string; appId?: number; version?: string; fromCheckout: boolean; backend: Backend; apiKeys: string[]; sources: SecretSources };
+export type HostSetupOptions = { owner?: string; appId?: number; version?: string; fromCheckout: boolean; apiKeys: string[]; sources: SecretSources };
 
 export async function hostSetup(target: string, options: HostSetupOptions): Promise<HostSecret[]> {
   const release: Release = options.fromCheckout ? checkoutRelease() : { kind: "github", tag: options.version ? parseTag(options.version) : await latestRelease() };
@@ -204,22 +197,14 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   const values: { file: HostSecretFile; value: string }[] = [];
   for (const file of missing) {
     const { secret } = file;
-    if (secret === "op_token") continue;
-    const value = await (secret === "app_key" || secret === "claude_token" ? options.sources[secret]() : options.sources.api_key(secret.slice(API_KEY_PREFIX.length)));
-    if (secret === "app_key") await checkAppKey(host.app_id, value, "the App key file");
-    values.push({ file, value });
-  }
-
-  // setup.sh installs op and loads this token into the service only when the file exists.
-  if (missing.some((file) => file.secret === "op_token")) {
-    console.log(`==> ${secretLabel("op_token")}`);
-    let token: Buffer;
-    try {
-      token = execFileSync("op", ["read", "--no-newline", OP_TOKEN_REFERENCE], { stdio: ["ignore", "pipe", "inherit"] });
-    } catch (error) {
-      throw new Error(OP_UNAVAILABLE, { cause: error });
+    const source = secret === "app_key" ? options.sources.app_key : secret === "claude_token" ? options.sources.claude_token : () => options.sources.api_key(secret.slice(API_KEY_PREFIX.length));
+    if (!source) {
+      console.log(`==> ${secretLabel(secret)}: after the install, with autopilot login`);
+      continue;
     }
-    await must(remote.shell, "op token", writeHostFile(remote, remote.layout.opToken, "600"), token);
+    const value = await source();
+    if (secret === "app_key" && host.app_id !== undefined) await checkAppKey(host.app_id, value, "the App key file");
+    values.push({ file, value });
   }
 
   await installRelease(remote, release, host.docker);
@@ -238,7 +223,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
 }
 
 export async function selfUpdate(version: string | undefined): Promise<void> {
-  if (existsSync(join(CLI_ROOT, ".git"))) throw new Error(`autopilot runs from the checkout ${CLI_ROOT}: update it with git pull`);
+  if (existsSync(join(CLI_ROOT, ".git"))) return console.log(`note: this client runs from the checkout ${CLI_ROOT}: update it with git pull`);
   const tag = version ? parseTag(version) : await latestRelease();
   const result = spawnSync("sh", [join(CLI_ROOT, "install.sh"), tag], { stdio: "inherit" });
   if (result.status !== 0) throw new Error(`install.sh ${tag} failed (exit ${result.status})`);

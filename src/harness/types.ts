@@ -3,7 +3,19 @@ import type { Mount } from "../core/docker.ts";
 
 export type Credentials = { claudeToken: string; apiKeys: Record<string, string> };
 
+// How a person signs a harness in, on the host.
+type HarnessLogin =
+  // Runs the command in the agent image, with the person's terminal. It prints a token that the person pastes.
+  | { kind: "token"; command: string[]; secret: "claude_token" }
+  // The harness reads a provider API key from one of these env vars.
+  | { kind: "api-key"; names: string[] }
+  // Runs the command in the agent image, with the person's terminal and a host folder mounted at `dir`,
+  // where the harness keeps its sign-in `files`. Jobs get a copy of them, and never give one back (see auth-dir.ts).
+  // `names`: the API keys that work instead of the sign-in.
+  | { kind: "auth-dir"; command: string[]; dir: string; files: string[]; names: string[] };
+
 export type Harness = {
+  login: HarnessLogin;
   // docker/<name>/: the Dockerfile of the agent image, its managed config, and feature/ for the dev container.
   dockerDir: string;
   // Hashed into the image tag: list every file the build reads.
@@ -12,7 +24,7 @@ export type Harness = {
   featureId: string;
   version(): string;
   // The agent image has it built in. A dev container gets it as a read-only mount.
-  managedConfig: Mount;
+  managedConfig?: Mount;
   // The agent runs as root in both places. jobDir is a host folder of this job, for files to mount.
   mounts(skillsDir: string, configDir: string | undefined, jobDir: string): Mount[];
   missingCredential(credentials: Credentials): string | undefined;

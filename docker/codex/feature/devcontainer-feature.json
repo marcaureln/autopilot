@@ -1,0 +1,9 @@
+{
+  "id": "autopilot-codex",
+  "version": "1.0.0",
+  "name": "Codex for autopilot",
+  "description": "Installs one exact version of the Codex CLI from its static release binary, checked against a pinned SHA-256. It needs no Node.",
+  "options": {
+    "version": { "type": "string", "default": "", "description": "Exact Codex version, such as 0.174.0" }
+  }
+}

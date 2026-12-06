@@ -6,7 +6,6 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "app_id",
     "secrets",
     "owners",
     "allow"
@@ -22,44 +21,44 @@
       "maxLength": 35
     },
     "app_id": {
-      "description": "ID of the GitHub App that acts for autopilot.",
+      "description": "ID of your own GitHub App, whose bot acts for autopilot with the key in secrets.app_key. Without it, the host uses the autopilot GitHub App and acts as the user who ran autopilot github login.",
       "type": "integer",
       "minimum": 1
     },
     "secrets": {
-      "description": "Where the host reads its secrets when the service starts: file:<name> for a file in the host's secrets folder (/etc/autopilot/secrets, or ~/.autopilot/secrets on macOS), or an op:// reference that it reads with 1Password.",
+      "description": "Where the host reads its secrets when the service starts: file:<name> for a file in the host's secrets folder (/etc/autopilot/secrets, or ~/.autopilot/secrets on macOS).",
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "app_key",
         "claude_token"
       ],
       "properties": {
         "app_key": {
-          "description": "GitHub App private key (PEM).",
+          "description": "Private key (PEM) of the App in app_id. Only with app_id.",
           "type": "string",
-          "pattern": "^(op://|file:[A-Za-z0-9][A-Za-z0-9._-]*$)"
+          "pattern": "^file:[A-Za-z0-9][A-Za-z0-9._-]*$"
         },
         "claude_token": {
           "description": "Claude Code OAuth token for the agent containers.",
           "type": "string",
-          "pattern": "^(op://|file:[A-Za-z0-9][A-Za-z0-9._-]*$)"
+          "pattern": "^file:[A-Za-z0-9][A-Za-z0-9._-]*$"
         },
         "api_keys": {
           "description": "Provider API keys for the OpenCode harness: env var name to reference, for example { \"ANTHROPIC_API_KEY\": \"file:anthropic-api-key\" }. Only OpenCode gets them.",
           "type": "object",
-          "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+          "propertyNames": {
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
           "additionalProperties": {
             "type": "string",
-            "pattern": "^(op://|file:[A-Za-z0-9][A-Za-z0-9._-]*$)"
+            "pattern": "^file:[A-Za-z0-9][A-Za-z0-9._-]*$"
           }
         }
       }
     },
     "owners": {
-      "description": "GitHub logins allowed to start a job by adding the autopilot label.",
+      "description": "GitHub logins allowed to start a job by adding the autopilot label. With the autopilot GitHub App, autopilot github login adds the signed-in user when the list is empty.",
       "type": "array",
-      "minItems": 1,
       "uniqueItems": true,
       "items": {
         "type": "string",
@@ -130,6 +129,25 @@
           "type": "string",
           "pattern": "^(/.*|github\\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+(//[^#]+)?(#.+)?)$"
         }
+      }
+    }
+  },
+  "if": {
+    "required": [
+      "app_id"
+    ]
+  },
+  "then": {
+    "properties": {
+      "secrets": {
+        "type": "object",
+        "required": [
+          "app_key"
+        ]
+      },
+      "owners": {
+        "type": "array",
+        "minItems": 1
       }
     }
   }

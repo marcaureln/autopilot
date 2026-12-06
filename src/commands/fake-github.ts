@@ -36,6 +36,8 @@ export type FakeConfig = Record<string, unknown>;
 
 export class FakeRepoGitHub implements RepoGitHub {
   config: FakeConfig | undefined;
+  // The login that the host acts as: the App's bot, or with the autopilot App the owner who signed in.
+  actor: string;
   empty = false;
   issues = new Map<number, FakeIssue>();
   comments: FakeComment[] = [];
@@ -56,8 +58,9 @@ export class FakeRepoGitHub implements RepoGitHub {
   private nextId = 1;
   private nextIssue = 1;
 
-  constructor(config: FakeConfig | undefined) {
+  constructor(config: FakeConfig | undefined, actor = BOT) {
     this.config = config;
+    this.actor = actor;
   }
 
   now(): string {
@@ -71,7 +74,7 @@ export class FakeRepoGitHub implements RepoGitHub {
     const number = this.nextIssue++;
     const createdAt = this.now();
     this.issues.set(number, { number, title, body: `${title} body`, labels: [TRIGGER_LABEL], open: true, author: OWNER, createdAt, labeledBy, labeledAt: this.now() });
-    if (claimed) this.addComment(number, BOT, claimComment(CLAIM_ID));
+    if (claimed) this.addComment(number, this.actor, claimComment(CLAIM_ID));
     return number;
   }
 
@@ -90,14 +93,14 @@ export class FakeRepoGitHub implements RepoGitHub {
 
   // Ticks the Approve box of the newest spec comment, as `by`.
   tick(issue: number, by: string): void {
-    const spec = this.comments.findLast((comment) => comment.issue === issue && comment.author === BOT && comment.body.startsWith("<!-- autopilot:spec"));
+    const spec = this.comments.findLast((comment) => comment.issue === issue && comment.author === this.actor && comment.body.startsWith("<!-- autopilot:spec"));
     if (!spec) throw new Error(`no spec comment on #${issue}`);
     this.editComment(spec.id, by, spec.body.replace("- [ ] Approve and build", "- [x] Approve and build"));
   }
 
   // Ticks Try again on the newest blocked comment, as `by`.
   tickRetry(issue: number, by: string): void {
-    const blocked = this.comments.findLast((comment) => comment.issue === issue && comment.author === BOT && comment.body.startsWith("<!-- autopilot:blocked"));
+    const blocked = this.comments.findLast((comment) => comment.issue === issue && comment.author === this.actor && comment.body.startsWith("<!-- autopilot:blocked"));
     if (!blocked) throw new Error(`no blocked comment on #${issue}`);
     this.editComment(blocked.id, by, blocked.body.replace("- [ ] Try again", "- [x] Try again"));
   }
@@ -132,7 +135,9 @@ export class FakeRepoGitHub implements RepoGitHub {
   }
 
   commentBodies(issue: number): string[] {
-    return this.comments.filter((comment) => comment.issue === issue && comment.author === BOT && !comment.body.startsWith("<!-- autopilot:claim")).map((comment) => comment.body);
+    return this.comments
+      .filter((comment) => comment.issue === issue && comment.author === this.actor && comment.body.startsWith("<!-- autopilot") && !comment.body.startsWith("<!-- autopilot:claim"))
+      .map((comment) => comment.body);
   }
 
   isHidden(id: number): boolean {
@@ -166,7 +171,7 @@ export class FakeRepoGitHub implements RepoGitHub {
     return this.comments.filter((comment) => comment.issue === issue).map(({ id, nodeId, author, body, createdAt }) => ({ id, nodeId, author, body, createdAt }));
   }
   async postComment(issue: number, body: string): Promise<void> {
-    this.addComment(issue, BOT, body);
+    this.addComment(issue, this.actor, body);
   }
   async deleteComment(id: number): Promise<void> {
     this.comments = this.comments.filter((comment) => comment.id !== id);
@@ -212,7 +217,7 @@ export class FakeRepoGitHub implements RepoGitHub {
     return this.empty;
   }
   async lastUnlabeled(issue: number, label: string, actors: string[]): Promise<string | undefined> {
-    return actors.includes(BOT) ? this.unlabeled.findLast((event) => event.issue === issue && event.label === label)?.at : undefined;
+    return actors.includes(this.actor) ? this.unlabeled.findLast((event) => event.issue === issue && event.label === label)?.at : undefined;
   }
   async userId(): Promise<number> {
     return 1;
@@ -299,7 +304,7 @@ export const LOW_RISK_PLAN: PlannerResult = {
 export const HOST: Host = {
   name: HOST_NAME,
   app_id: 1,
-  secrets: { app_key: "op://v/k/f", claude_token: "op://v/c/f" },
+  secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" },
   owners: [OWNER],
   allow: [`${REPO.owner}/${REPO.name}`],
   docker: "rootless",
@@ -344,12 +349,15 @@ export class FakeWorld {
   state: LoopState = loopState();
   private commits = 0;
 
-  constructor(config: FakeConfig = HOST_CONFIG, host: Host = HOST) {
+  private actor: string;
+
+  constructor(config: FakeConfig = HOST_CONFIG, host: Host = HOST, actor = BOT) {
+    this.actor = actor;
     this.repo = this.addRepo(REPO, { config });
     this.github = {
       app: async () => ({ slug: "autopilot", settingsUrl: "https://github.com/settings/apps/autopilot", workflows: true }),
       appSlug: async () => "autopilot",
-      appLogin: async () => BOT,
+      appLogin: async () => this.actor,
       findInstallation: async () => 1,
       canChangeWorkflows: async () => false,
       rateLimit: async () => ({ core: FULL_QUOTA, search: FULL_QUOTA }),
@@ -376,7 +384,7 @@ export class FakeWorld {
   }
 
   addRepo(repo: Repo, { config = HOST_CONFIG, installed = true }: { config?: FakeConfig | undefined; installed?: boolean } = {}): FakeRepoGitHub {
-    const github = new FakeRepoGitHub(config);
+    const github = new FakeRepoGitHub(config, this.actor);
     this.repos.push({ repo, github, installed });
     return github;
   }

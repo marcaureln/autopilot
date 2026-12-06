@@ -9,14 +9,13 @@ import { CONFIG_PATH, parseConfig, type Config } from "../core/config.ts";
 import { EnvironmentRefused } from "../core/environment.ts";
 import { mergeGate, planGate } from "../core/gate.ts";
 import { hasStatus, RateLimited, type GitHub, type Issue, type RepoGitHub } from "../core/github.ts";
-import { usesOnePassword, type Host } from "../core/host.ts";
+import type { Host } from "../core/host.ts";
 import type { OnboardJob, Onboarded } from "../core/onboarder.ts";
 import { ANY_TIME, branchName, fixVerdict, headVerdict, issuePhase, latestPull, type BotPull, type HeadVerdict, type Statuses } from "../core/phase.ts";
 import type { PlannerJob } from "../core/planner.ts";
 import type { PlannerResult } from "../core/planner-result.ts";
 import { ONBOARDING_BRANCH, type Repo } from "../core/repo.ts";
-import { refusedSecrets } from "../core/repo-secrets.ts";
-import { isApproved, isTicked, latestSpec, type Comment, ownerReplyAfter, renderSpecComment, specMissingLabel } from "../core/spec.ts";
+import { isApproved, isHostComment, isTicked, latestSpec, type Comment, ownerReplyAfter, renderSpecComment, specMissingLabel } from "../core/spec.ts";
 import { isOwnerTick, isVouched, onlyOwnersEdited, trustedSpec, trustedThread, type TrustedSpec } from "../core/trust.ts";
 import { doneLabels, LABELS, labelsFor, migrateLabels, stateLabel, stateOf, transition, TRIGGER_LABEL, type Event, type IssueState, type State } from "../core/state.ts";
 
@@ -121,7 +120,7 @@ function blockedComment(message: string): string {
 // times have whole seconds, so a comment from the same second as the retry is the new one.
 async function retryTicked(loop: Loop, repoGitHub: RepoGitHub, issue: Issue, key: string, bot: string): Promise<boolean> {
   const comments = await repoGitHub.listComments(issue.number);
-  const blocked = comments.findLast((comment) => comment.author === bot && comment.body.startsWith(BLOCKED_MARKER));
+  const blocked = comments.findLast((comment) => isHostComment(comment, bot) && comment.body.startsWith(BLOCKED_MARKER));
   if (!blocked || !isTicked(blocked.body, RETRY_CHECKBOX)) return false;
   const lastRetry = await repoGitHub.lastUnlabeled(issue.number, stateLabel("blocked"), [...loop.host.owners, bot]);
   if (lastRetry !== undefined && Date.parse(blocked.createdAt) < Date.parse(lastRetry)) return false;
@@ -205,7 +204,7 @@ async function reconcile(loop: Loop, ctx: RepoContext, issue: Issue): Promise<vo
     const spec = latestSpec(comments, bot);
 
     if (current === "needs-info") {
-      const reply = spec && ownerReplyAfter(comments, host.owners, spec);
+      const reply = spec && ownerReplyAfter(comments, host.owners, bot, spec);
       if (!spec || !reply) return log(key, `${key}: ${current}`);
       // Hidden before the label change: after a crash in between, the reply is still newer than the spec, so the next loop retries.
       await repoGitHub.minimizeOutdated(spec.nodeId);
@@ -231,7 +230,7 @@ async function reconcile(loop: Loop, ctx: RepoContext, issue: Issue): Promise<vo
       const names = error.names.map((name) => `\`${name}\``).join(", ");
       await repoGitHub.postComment(
         issue.number,
-        `The builder needs secrets that the checks do not get: ${names}. In a checkout of this repo, run \`autopilot secrets set <NAME>\` for each one, then reply here. With the 1Password backend, also merge the change to \`.github/autopilot.json\`.`,
+        `<!-- autopilot:needs-secrets -->\nThe builder needs secrets that the checks do not get: ${names}. In a checkout of this repo, run \`autopilot secrets set <NAME>\` for each one, then reply here.`,
       );
       return;
     }
@@ -353,7 +352,7 @@ async function onboard(job: Working, retryAt: string): Promise<void> {
   async function waitForMerge(pull: number): Promise<void> {
     loop.log(key, `${key}: waits for the merge of the onboarding pull request #${pull}`);
     const marker = onboardingMarker(pull);
-    if (job.comments.some((comment) => comment.author === ctx.bot && comment.body.startsWith(marker))) return;
+    if (job.comments.some((comment) => isHostComment(comment, ctx.bot) && comment.body.startsWith(marker))) return;
     await repoGitHub.postComment(issue.number, `${marker}\nThis repo has no \`${CONFIG_PATH}\`. Pull request #${pull} sets it up. Review it and merge it: the work on this issue then starts.`);
   }
 
@@ -578,28 +577,18 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
   const { repoGitHub } = ctx;
   const required = config.verify.required;
   const verify = verifySource(job, config, pull, retryAt);
-  const refused = refusedSecrets(ctx.repo, config.secrets);
-  if (refused.length > 0) {
-    const names = refused.map((name) => `\`${name}\``).join(", ");
-    throw new Blocked(`The \`secrets\` in \`${CONFIG_PATH}\` for ${names} do not point to this repo's own 1Password item. Set each one again with \`autopilot secrets set --backend op <NAME>\`.`);
-  }
-  if (config.verify.mode === "host" && Object.keys(config.secrets).length > 0 && !usesOnePassword(loop.host.secrets)) {
-    throw new Blocked(
-      `The \`secrets\` in \`${CONFIG_PATH}\` are 1Password references, and this host has no 1Password. Set each one again with \`autopilot secrets set <NAME>\` (the env backend), or set up the host with 1Password.`,
-    );
-  }
   const sha = pull.head.sha;
-  // An owner's comment after the last comment of the bot asks for a change, for example "resolve the
+  // An owner's comment after the last comment of the host asks for a change, for example "resolve the
   // conflicts". The builder builds the spec again on the base branch, with the comment in its thread.
   // Only on the default branch: anyone with write access can change the base of a pull request.
-  const lastOfBot = job.comments.findLast((comment) => comment.author === ctx.bot);
-  if (lastOfBot && ownerReplyAfter(job.comments, loop.host.owners, lastOfBot) && pull.base === (await repoGitHub.defaultBranch())) {
+  const lastOfHost = job.comments.findLast((comment) => isHostComment(comment, ctx.bot));
+  if (lastOfHost && ownerReplyAfter(job.comments, loop.host.owners, ctx.bot, lastOfHost) && pull.base === (await repoGitHub.defaultBranch())) {
     if (await rebuildPull(job, config, pull, sha, (await currentSpec())?.plannedFiles ?? [], "an owner commented")) {
-      await repoGitHub.postComment(issue.number, `autopilot built pull request #${pull.number} again on \`${pull.base}\`, with the comments above.`);
+      await repoGitHub.postComment(issue.number, `<!-- autopilot:rebuilt pr=${pull.number} -->\nautopilot built pull request #${pull.number} again on \`${pull.base}\`, with the comments above.`);
     }
     return;
   }
-  // Someone with write access can push to the bot's branch. Only a head the host pushed for this
+  // Someone with write access can push to the host's branch. Only a head the host pushed for this
   // issue is fixed or merged; its ancestors are then the host's commits too.
   const pushedByAutopilot = (await repoGitHub.pushedFor(sha, ctx.bot)) === issue.number;
 
@@ -643,7 +632,7 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
   }
 
   const marker = reviewMarker(pull.number, sha);
-  if (job.comments.some((comment) => comment.author === ctx.bot && comment.body.startsWith(marker))) {
+  if (job.comments.some((comment) => isHostComment(comment, ctx.bot) && comment.body.startsWith(marker))) {
     return loop.log(key, `${key}: pull request #${pull.number} waits for a review`);
   }
   const spec = await currentSpec();
@@ -669,11 +658,14 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
     issue.number,
     `${marker}\nPull request #${pull.number} passed every check and waits for a review: ${gate.reasons.join("; ")}.`,
   );
-  const reviewers = loop.host.owners;
-  await repoGitHub.requestReview(pull.number, reviewers).then(
-    () => loop.audit({ event: "review.requested", repo: repoName, pull: pull.number, reviewers }),
-    (error: unknown) => loop.log(key, `${key}: could not request a review from ${reviewers.join(", ")}: ${messageOf(error)}`),
-  );
+  // With the autopilot App, the owner who signed in authored the pull request, and GitHub refuses a review request to its author.
+  const reviewers = loop.host.owners.filter((owner) => owner !== ctx.bot);
+  if (reviewers.length > 0) {
+    await repoGitHub.requestReview(pull.number, reviewers).then(
+      () => loop.audit({ event: "review.requested", repo: repoName, pull: pull.number, reviewers }),
+      (error: unknown) => loop.log(key, `${key}: could not request a review from ${reviewers.join(", ")}: ${messageOf(error)}`),
+    );
+  }
   loop.log(key, `${key}: pull request #${pull.number} waits for a review (${gate.reasons.join("; ")})`);
 }
 

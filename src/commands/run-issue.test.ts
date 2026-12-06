@@ -308,6 +308,29 @@ describe("from the builder's pull request to the merge", () => {
     });
   }
 
+  // With the autopilot App, the host acts as the owner who signed in: its comments have the owner's login.
+  test("as the owner, the host merges a low risk change and does not take its own comments for a reply", async () => {
+    const world = new FakeWorld(HOST_CONFIG, HOST, OWNER);
+    const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
+    const pull = await buildPull(world, issue);
+    await world.poll(2);
+    assert.deepEqual(world.repo.merges.map(({ pull, sha }) => ({ pull, sha })), [{ pull, sha: "sha-1" }]);
+    assert.deepEqual(world.builds.map((mode) => mode.kind), ["build"]);
+  });
+
+  test("as the owner, the host builds again on the owner's comment, once", async () => {
+    const world = new FakeWorld({ ...HOST_CONFIG, merge: "manual" }, HOST, OWNER);
+    const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
+    const pull = await buildPull(world, issue);
+    await world.poll();
+    world.repo.addComment(issue, OWNER, "Resolve the conflicts.");
+    await world.poll(4);
+    assert.equal(world.repo.headOf(pull), "sha-2");
+    assert.deepEqual(world.builds.map((mode) => mode.kind), ["build", "build"]);
+    assert.equal(world.repo.commentBodies(issue).filter((body) => body.includes("waits for a review")).length, 2);
+    assert.deepEqual(world.repo.reviewRequests, [], "GitHub refuses a review request to the author of the pull request");
+  });
+
   test("a review that waits is requested once, not on each poll", async () => {
     const world = new FakeWorld({ ...HOST_CONFIG, merge: "manual" });
     const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
@@ -392,27 +415,6 @@ describe("failing checks", () => {
   });
 });
 
-describe("a repo with 1Password references", () => {
-  const withSecrets = { ...HOST_CONFIG, secrets: { API_KEY: "op://autopilot/owner_app/API_KEY" } };
-  const fileHost = { ...HOST, secrets: { app_key: "file:app-key", claude_token: "file:claude-token" } };
-  const rows = [
-    { name: "a host with 1Password runs the checks", host: HOST, config: withSecrets, blocked: false },
-    { name: "a host without 1Password blocks the issue before the checks", host: fileHost, config: withSecrets, blocked: true },
-    { name: "a host without 1Password runs a repo that has no secrets", host: fileHost, config: HOST_CONFIG, blocked: false },
-  ];
-  for (const row of rows) {
-    test(row.name, async () => {
-      const world = new FakeWorld(row.config, row.host);
-      const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
-      await buildPull(world, issue);
-      await world.poll();
-      assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", row.blocked ? "autopilot:blocked" : "autopilot:working"]);
-      assert.equal(world.checkRuns, row.blocked ? 0 : 1);
-      if (row.blocked) assert.match(world.repo.commentBodies(issue).at(-1) ?? "", /^<!-- autopilot:blocked -->\nautopilot stopped: .*no 1Password.*autopilot secrets set/s);
-    });
-  }
-});
-
 describe("verify.mode ci", () => {
   const ciConfig = { ...HOST_CONFIG, verify: { mode: "ci", required: ["build"], timeout_minutes: 10 } };
 
@@ -478,29 +480,31 @@ describe("a builder that fails", () => {
 });
 
 describe("a builder that needs secrets", () => {
-  test("the issue moves to needs-info with a comment that names them, and a new spec follows the owner's reply", async () => {
-    const world = new FakeWorld();
-    world.script.buildError = new SecretsMissing(["API_KEY", "DB_URL"]);
-    const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
-    await world.poll(2);
-    assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:needs-info"]);
-    const [spec, ask] = world.repo.commentBodies(issue);
-    assert.match(ask ?? "", /`API_KEY`, `DB_URL`/);
-    assert.equal(world.repo.pulls.length, 0);
+  for (const actor of [BOT, OWNER]) {
+    test(`the issue moves to needs-info with a comment that names them, and a new spec follows the owner's reply (host acts as ${actor})`, async () => {
+      const world = new FakeWorld(HOST_CONFIG, HOST, actor);
+      world.script.buildError = new SecretsMissing(["API_KEY", "DB_URL"]);
+      const issue = world.repo.openIssue({ title: TITLE, labeledBy: OWNER });
+      await world.poll(2);
+      assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:needs-info"]);
+      const [spec, ask] = world.repo.commentBodies(issue);
+      assert.match(ask ?? "", /`API_KEY`, `DB_URL`/);
+      assert.equal(world.repo.pulls.length, 0);
 
-    await world.poll(2);
-    assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:needs-info"], "no reply yet");
-    assert.equal(world.repo.commentBodies(issue).length, 2);
+      await world.poll(2);
+      assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:needs-info"], "no reply yet");
+      assert.equal(world.repo.commentBodies(issue).length, 2);
 
-    world.script.buildError = undefined;
-    world.repo.addComment(issue, OWNER, "I set the secrets.");
-    await world.poll();
-    assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:working"]);
-    const specs = world.repo.comments.filter((comment) => comment.issue === issue && comment.body.startsWith("<!-- autopilot:spec"));
-    assert.equal(specs.length, 2, "the planner wrote a new spec");
-    assert.equal(world.repo.isHidden(specs[0]?.id ?? 0), true, "the old spec is hidden");
-    assert.equal(spec?.startsWith("<!-- autopilot:spec"), true);
-  });
+      world.script.buildError = undefined;
+      world.repo.addComment(issue, OWNER, "I set the secrets.");
+      await world.poll();
+      assert.deepEqual(world.repo.labelsOf(issue), ["autopilot", "autopilot:working"]);
+      const specs = world.repo.comments.filter((comment) => comment.issue === issue && comment.body.startsWith("<!-- autopilot:spec"));
+      assert.equal(specs.length, 2, "the planner wrote a new spec");
+      assert.equal(world.repo.isHidden(specs[0]?.id ?? 0), true, "the old spec is hidden");
+      assert.equal(spec?.startsWith("<!-- autopilot:spec"), true);
+    });
+  }
 });
 
 describe("a repo with no config", () => {

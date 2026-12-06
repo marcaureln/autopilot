@@ -1,0 +1,9 @@
+{
+  "id": "autopilot-antigravity",
+  "version": "1.0.0",
+  "name": "Antigravity CLI for autopilot",
+  "description": "Installs one exact version of the Antigravity CLI (agy) from its release binary, checked against a pinned SHA-256. It needs no Node.",
+  "options": {
+    "version": { "type": "string", "default": "", "description": "Exact Antigravity CLI version, such as 1.5.25" }
+  }
+}

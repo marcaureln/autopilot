@@ -3,23 +3,16 @@ import { existsSync, statSync } from "node:fs";
 import { parseWatchEntry } from "../core/allow.ts";
 import { GRYPE_DB_VOLUME, GRYPE_IMAGE } from "../core/checks.ts";
 import { diskVerdict, fail, grypeDbVerdict, memoryVerdict, ok, quotaVerdict, runDoctor, skipped, warn, workflowSecretsVerdict, type Check, type Verdict } from "../core/doctor.ts";
-import { createGitHub, type GitHub } from "../core/github.ts";
+import type { GitHub } from "../core/github.ts";
+import { hostGitHub } from "../core/github-auth.ts";
 import { hostSecretFiles, loadHost, secretLabel, type Host } from "../core/host.ts";
 import { LOCAL_LAYOUT } from "../core/layout.ts";
 import type { Repo } from "../core/repo.ts";
-import { readSecret } from "../core/secrets.ts";
 import { parseResources, RESOURCES_PROBE } from "../core/setup.ts";
-import { checkAppKey, noAudit } from "./client.ts";
-import { auditLines, serviceState } from "./host.ts";
+import { noAudit } from "./client.ts";
+import { auditLines, serviceState, useServiceDocker } from "./host.ts";
 
 type State = { host?: Host; github?: GitHub; installation?: number; repoInstallation?: number };
-
-// `sudo autopilot` runs as root, but the service uses the rootless Docker of its own user.
-// A root client can use that socket.
-function useServiceDocker(host: Host): void {
-  if (LOCAL_LAYOUT.os !== "linux" || process.getuid?.() !== 0 || host.docker === "rootful") return;
-  process.env.DOCKER_HOST ??= `unix:///run/user/${execFileSync("id", ["-u", "autopilot"], { encoding: "utf8" }).trim()}/docker.sock`;
-}
 
 function dockerFix(host: Host): string {
   if (LOCAL_LAYOUT.os === "darwin") return "start Docker Desktop, or run colima start";
@@ -36,7 +29,7 @@ const probeResources = () => parseResources(execFileSync("sh", ["-c", RESOURCES_
 function hostChecks(hostFile: string, repo: Repo | undefined, actionsSecrets: number | undefined): Check[] {
   const state: State = {};
   const withHost = (run: (host: Host) => Promise<Verdict>) => async (): Promise<Verdict> => (state.host ? run(state.host) : skipped("no valid host file"));
-  const withApp = (run: (host: Host, github: GitHub) => Promise<Verdict>) => async (): Promise<Verdict> => (state.host && state.github ? run(state.host, state.github) : skipped("no working App key"));
+  const withApp = (run: (host: Host, github: GitHub) => Promise<Verdict>) => async (): Promise<Verdict> => (state.host && state.github ? run(state.host, state.github) : skipped("no working GitHub sign-in"));
 
   const checks: Check[] = [
     {
@@ -82,21 +75,22 @@ function hostChecks(hostFile: string, repo: Repo | undefined, actionsSecrets: nu
         const stored = (path: string) => existsSync(path) && statSync(path).size > 0;
         const labels = (list: typeof files) => list.map((file) => secretLabel(file.secret)).join(", ");
         const missing = files.filter((file) => !stored(file.path));
-        if (missing.length === 0) return ok(`present: ${labels(files) || "none to check, the secrets are in 1Password"}`);
+        if (missing.length === 0) return ok(`present: ${labels(files)}`);
         return fail(`missing on the host: ${labels(missing)}`, `autopilot hosts add ${host.name} <ssh-target>, which pushes what the host lacks`);
       }),
     },
     {
-      name: "GitHub App key",
+      name: "GitHub sign-in",
       run: withHost(async (host) => {
         try {
-          if (host.secrets.app_key.startsWith("op://")) return skipped("the key is in 1Password, and doctor does not call op");
-          const privateKey = readSecret(host.secrets.app_key, "doctor: check the App key", noAudit);
-          const { slug } = await checkAppKey(host.app_id, privateKey, "the host");
-          state.github = createGitHub({ appId: host.app_id, privateKey }, noAudit);
-          return ok(`App ${slug}`);
+          const { github } = hostGitHub(host, "doctor: check the GitHub sign-in", noAudit);
+          const { slug } = await github.app();
+          const actor = await github.appLogin();
+          state.github = github;
+          return ok(`App ${slug}, acts as ${actor}`);
         } catch (error) {
-          return fail(error instanceof Error ? error.message : String(error), `autopilot hosts add ${host.name} <ssh-target> --app-key <pem file>`);
+          const fix = host.app_id === undefined ? "autopilot github login" : `autopilot hosts add ${host.name} <ssh-target> --app-key <pem file>`;
+          return fail(error instanceof Error ? error.message : String(error), fix);
         }
       }),
     },

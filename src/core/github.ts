@@ -139,13 +139,13 @@ export class RateLimited extends GitHubError {
 }
 
 // A raw Octokit error can carry an HTML page. A message that says what to do replaces it.
-function mapRequestErrors(octokit: Octokit, appId: number): Octokit {
+function mapRequestErrors(octokit: Octokit, unauthorizedMessage: string): Octokit {
   octokit.hook.error("request", (error, options) => {
     if (!(error instanceof Error) || !("status" in error) || typeof error.status !== "number") throw error;
     const { status } = error;
     const request = `${options.method} ${new URL(octokit.request.endpoint.parse(options).url).pathname}`;
     if (status === 401) {
-      throw new GitHubError(`GitHub refused the App key (401). It is not a key of App ${appId}, or the App was deleted.`, status, { cause: error });
+      throw new GitHubError(unauthorizedMessage, status, { cause: error });
     }
     if ((status === 403 || status === 429) && headerOf(error, "x-ratelimit-remaining") === "0") {
       const reset = Number(headerOf(error, "x-ratelimit-reset"));
@@ -216,14 +216,29 @@ type IssueProvenance = {
   } | null;
 };
 
-function repoGitHub(octokit: Octokit, installationId: number, { owner, name: repo }: Repo, audit: Audit): RepoGitHub {
+// The parts of a repo client that depend on how the host signs in.
+type RepoAccess = {
+  // A token for git over HTTPS. refresh: a new token, for a push that comes long after the clone.
+  token(refresh: boolean): Promise<string>;
+  canChangeWorkflows(): Promise<boolean>;
+};
+
+function installationAccess(octokit: Octokit, installationId: number, repo: Repo, audit: Audit): RepoAccess {
   async function installationToken(refresh: boolean): Promise<{ token: string; expiresAt: string }> {
     const auth: unknown = await octokit.auth({ type: "installation", refresh });
     if (!hasToken(auth)) throw new Error("GitHub App auth returned no installation token");
-    audit({ event: "token.minted", installation: installationId, repo: `${owner}/${repo}`, expires: auth.expiresAt });
+    audit({ event: "token.minted", installation: installationId, repo: `${repo.owner}/${repo.name}`, expires: auth.expiresAt });
     return auth;
   }
+  return {
+    token: async (refresh) => (await installationToken(refresh)).token,
+    // A token keeps the permissions of the moment GitHub made it. A cached token can be older than a
+    // Workflows permission that the owner accepted later, so a "no" asks again with a new token.
+    canChangeWorkflows: async () => writesWorkflows(await installationToken(false)) || writesWorkflows(await installationToken(true)),
+  };
+}
 
+function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }: Repo): RepoGitHub {
   const issueParams = (issue: number) => ({ owner, repo, issue_number: issue });
   // Any App with the checks permission, or anyone with write access through a commit status, can post
   // a result with any name. Only GitHub Actions runs count, so the repo's workflows decide.
@@ -324,14 +339,8 @@ function repoGitHub(octokit: Octokit, installationId: number, { owner, name: rep
         commentEdits,
       };
     },
-    async token(refresh = false) {
-      return (await installationToken(refresh)).token;
-    },
-    // A token keeps the permissions of the moment GitHub made it. A cached token can be older than a
-    // Workflows permission that the owner accepted later, so a "no" asks again with a new token.
-    async canChangeWorkflows() {
-      return writesWorkflows(await installationToken(false)) || writesWorkflows(await installationToken(true));
-    },
+    token: (refresh = false) => access.token(refresh),
+    canChangeWorkflows: () => access.canChangeWorkflows(),
     async defaultBranch() {
       const { data } = await octokit.repos.get({ owner, repo });
       return data.default_branch;
@@ -386,7 +395,7 @@ function repoGitHub(octokit: Octokit, installationId: number, { owner, name: rep
       return commits.map((commit) => commit.sha);
     },
     async statuses(sha, botLogin) {
-      // Anyone with write access can post a status with any context, so only the bot's own count.
+      // Anyone with write access can post a status with any context, so only the host's own count.
       // GitHub lists the statuses newest first.
       const { data } = await octokit.repos.listCommitStatusesForRef({ owner, repo, ref: sha, per_page: 100 });
       const statuses: Statuses = {};
@@ -470,7 +479,8 @@ function repoGitHub(octokit: Octokit, installationId: number, { owner, name: rep
 }
 
 export function createGitHub(auth: { appId: number; privateKey: string }, audit: Audit): GitHub {
-  const app = mapRequestErrors(new Octokit({ authStrategy: createAppAuth, auth, log: quiet }), auth.appId);
+  const unauthorizedMessage = `GitHub refused the App key (401). It is not a key of App ${auth.appId}, or the App was deleted.`;
+  const app = mapRequestErrors(new Octokit({ authStrategy: createAppAuth, auth, log: quiet }), unauthorizedMessage);
   const clients = new Map<number, Octokit>();
   const installationIds = new Map<string, number>();
   let info: AppInfo | undefined;
@@ -478,7 +488,7 @@ export function createGitHub(auth: { appId: number; privateKey: string }, audit:
   function asInstallation(installationId: number): Octokit {
     let octokit = clients.get(installationId);
     if (!octokit) {
-      octokit = mapRequestErrors(cacheGetsByEtag(new Octokit({ authStrategy: createAppAuth, auth: { ...auth, installationId }, log: quiet })), auth.appId);
+      octokit = mapRequestErrors(cacheGetsByEtag(new Octokit({ authStrategy: createAppAuth, auth: { ...auth, installationId }, log: quiet })), unauthorizedMessage);
       clients.set(installationId, octokit);
     }
     return octokit;
@@ -536,6 +546,80 @@ export function createGitHub(auth: { appId: number; privateKey: string }, audit:
         return owner && name ? [{ repo: { owner, name }, issue: issueOf(item) }] : [];
       });
     },
-    repo: (installationId, repo) => repoGitHub(asInstallation(installationId), installationId, repo, audit),
+    repo: (installationId, repo) => {
+      const octokit = asInstallation(installationId);
+      return repoGitHub(octokit, installationAccess(octokit, installationId, repo, audit), repo);
+    },
+  };
+}
+
+type UserInstallation = { id: number; account: string; workflows: boolean };
+
+export type TokenSource = { token(): Promise<string> };
+
+// The autopilot App: one user token for every installation that the user can reach. GitHub limits the
+// token to the repos where the App is installed and the user has access, so `installationId` only
+// picks which repos a call lists.
+export function createUserGitHub({ tokens, slug }: { tokens: TokenSource; slug: string }): GitHub {
+  const octokit = mapRequestErrors(
+    cacheGetsByEtag(new Octokit({ log: quiet })),
+    "GitHub refused the sign-in of the host (401). From your computer, run autopilot github login.",
+  );
+  octokit.hook.before("request", async (options) => {
+    options.headers.authorization = `token ${await tokens.token()}`;
+  });
+  let login: Promise<string> | undefined;
+
+  async function installations(): Promise<UserInstallation[]> {
+    const list = await octokit.paginate(octokit.apps.listInstallationsForAuthenticatedUser, { per_page: 100 });
+    return list.flatMap((installation) => {
+      const account = installation.account && "login" in installation.account ? installation.account.login : undefined;
+      return account ? [{ id: installation.id, account, workflows: installation.permissions.workflows === "write" }] : [];
+    });
+  }
+
+  async function accessibleRepos(installationId: number): Promise<Repo[]> {
+    const repos = await octokit.paginate(octokit.apps.listInstallationReposForAuthenticatedUser, { installation_id: installationId, per_page: 100 });
+    return repos.map((repo) => ({ owner: repo.owner.login, name: repo.name }));
+  }
+
+  const sameRepo = (a: Repo, b: Repo) => a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
+
+  async function workflowsOf(installationId: number): Promise<boolean> {
+    return (await installations()).find((installation) => installation.id === installationId)?.workflows ?? false;
+  }
+
+  return {
+    async app() {
+      const workflows = (await installations()).some((installation) => installation.workflows);
+      return { slug, settingsUrl: `https://github.com/apps/${slug}`, workflows };
+    },
+    appSlug: async () => slug,
+    appLogin: () => (login ??= octokit.users.getAuthenticated().then(({ data }) => data.login)),
+    async findInstallation(entry) {
+      const installation = (await installations()).find((candidate) => candidate.account.toLowerCase() === entry.owner.toLowerCase());
+      if (!installation) return undefined;
+      if (entry.repo && !(await accessibleRepos(installation.id)).some((repo) => sameRepo(repo, { owner: entry.owner, name: entry.repo ?? "" }))) return undefined;
+      return installation.id;
+    },
+    canChangeWorkflows: workflowsOf,
+    async rateLimit() {
+      const { data } = await octokit.rateLimit.get();
+      const quota = ({ limit, remaining, reset }: { limit: number; remaining: number; reset: number }): Quota => ({ limit, remaining, resetAt: new Date(reset * 1000) });
+      return { core: quota(data.resources.core), search: quota(data.resources.search) };
+    },
+    async listRepos(installationId, owner) {
+      return (await accessibleRepos(installationId)).filter((repo) => repo.owner === owner);
+    },
+    // The search sees every repo that the user can read. Only the repos of the installation count.
+    async searchIssues(installationId, query) {
+      const repos = await accessibleRepos(installationId);
+      const items = await octokit.paginate(octokit.search.issuesAndPullRequests, { q: query, per_page: 100 });
+      return items.flatMap((item) => {
+        const [owner, name] = item.repository_url.split("/").slice(-2);
+        return owner && name && repos.some((repo) => sameRepo(repo, { owner, name })) ? [{ repo: { owner, name }, issue: issueOf(item) }] : [];
+      });
+    },
+    repo: (installationId, repo) => repoGitHub(octokit, { token: () => tokens.token(), canChangeWorkflows: () => workflowsOf(installationId) }, repo),
   };
 }

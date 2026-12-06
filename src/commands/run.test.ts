@@ -76,7 +76,7 @@ const github: GitHub = {
 const host = {
   name: "pi",
   app_id: 1,
-  secrets: { app_key: "op://v/k/f", claude_token: "op://v/c/f" },
+  secrets: { app_key: "file:app-key.pem", claude_token: "file:claude-token" },
   owners: ["owner"],
   allow: [],
   docker: "rootless" as const,

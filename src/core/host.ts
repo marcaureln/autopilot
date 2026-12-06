@@ -7,8 +7,9 @@ import { LOCAL_LAYOUT, type Layout } from "./layout.ts";
 export type Host = {
   $schema?: string;
   name: string;
-  app_id: number;
-  secrets: { app_key: string; claude_token: string; api_keys?: Record<string, string> };
+  // Absent: the autopilot App, with the user token of autopilot github login.
+  app_id?: number;
+  secrets: { app_key?: string; claude_token: string; api_keys?: Record<string, string> };
   owners: string[];
   allow: string[];
   docker: "rootless" | "rootful";
@@ -24,14 +25,13 @@ export const HOST_FILE = LOCAL_LAYOUT.hostFile;
 
 export const API_KEY_PREFIX = "api_key:";
 
-export type HostSecret = "app_key" | "claude_token" | "op_token" | `${typeof API_KEY_PREFIX}${string}`;
+export type HostSecret = "app_key" | "claude_token" | `${typeof API_KEY_PREFIX}${string}`;
 
 export type HostSecretFile = { secret: HostSecret; path: string };
 
 export function secretLabel(secret: HostSecret): string {
   if (secret === "app_key") return "GitHub App key";
   if (secret === "claude_token") return "Claude token";
-  if (secret === "op_token") return "1Password service account token";
   return `API key ${secret.slice(API_KEY_PREFIX.length)}`;
 }
 
@@ -47,20 +47,13 @@ export function addApiKeys(text: string, names: string[]): string {
   return JSON.stringify(data, null, 2) + "\n";
 }
 
-export function usesOnePassword(secrets: Host["secrets"]): boolean {
-  const { api_keys = {}, ...named } = secrets;
-  return [...Object.values(named), ...Object.values(api_keys)].some((reference) => reference.startsWith("op://"));
-}
-
-export function hostSecretFiles(secrets: Host["secrets"], layout: Pick<Layout, "secretsDir" | "opToken">): HostSecretFile[] {
-  const fileOf = (secret: HostSecret, reference: string): HostSecretFile[] =>
-    reference.startsWith("file:") ? [{ secret, path: `${layout.secretsDir}/${reference.slice("file:".length)}` }] : [];
-  const files = [
-    ...fileOf("app_key", secrets.app_key),
-    ...fileOf("claude_token", secrets.claude_token),
-    ...Object.entries(secrets.api_keys ?? {}).flatMap(([name, reference]) => fileOf(`${API_KEY_PREFIX}${name}`, reference)),
+export function hostSecretFiles(secrets: Host["secrets"], layout: Pick<Layout, "secretsDir">): HostSecretFile[] {
+  const fileOf = (secret: HostSecret, reference: string): HostSecretFile => ({ secret, path: `${layout.secretsDir}/${reference.slice("file:".length)}` });
+  return [
+    ...(secrets.app_key === undefined ? [] : [fileOf("app_key", secrets.app_key)]),
+    fileOf("claude_token", secrets.claude_token),
+    ...Object.entries(secrets.api_keys ?? {}).map(([name, reference]) => fileOf(`${API_KEY_PREFIX}${name}`, reference)),
   ];
-  return usesOnePassword(secrets) ? [{ secret: "op_token", path: layout.opToken }, ...files] : files;
 }
 
 const ajv = new Ajv2020({ allErrors: true, useDefaults: true });
@@ -71,6 +64,9 @@ export function defaultHostName(): string {
 }
 
 export function parseHost(text: string, source: string): Host {
+  if (text.includes('"op://')) {
+    throw new Error(`${source} has 1Password references (op://), which autopilot no longer reads. Write each secret as file:<name> (for example "app_key": "file:app-key.pem", "claude_token": "file:claude-token"), then run autopilot hosts add again from your computer: it pushes the values that the host lacks`);
+  }
   const data: unknown = JSON.parse(text);
   if (!validate(data)) {
     throw new Error(`Invalid host file ${source}: ${ajv.errorsText(validate.errors, { dataVar: "host" })}`);

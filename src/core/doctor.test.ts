@@ -72,7 +72,7 @@ const releaseCases: { name: string; client: string | undefined; host: string; ex
   { name: "same release", client: "v1.2.0", host: "v1.2.0", expected: ok("v1.2.0") },
   { name: "client from a checkout", client: undefined, host: "v1.2.0", expected: ok("the host runs v1.2.0, this client runs from a checkout") },
   { name: "host from a checkout", client: "v1.2.0", host: "0123456789ab", expected: ok("the host runs the checkout build 0123456789ab") },
-  { name: "older client", client: "v1.2.0", host: "v1.10.0", expected: fail("this client is v1.2.0, the host runs v1.10.0", "autopilot self-update --version v1.10.0") },
+  { name: "older client", client: "v1.2.0", host: "v1.10.0", expected: fail("this client is v1.2.0, the host runs v1.10.0", "autopilot update --version v1.10.0") },
   { name: "older host", client: "v1.10.0", host: "v1.2.0", expected: fail("this client is v1.10.0, the host runs v1.2.0", "autopilot update --host pi --version v1.10.0") },
 ];
 

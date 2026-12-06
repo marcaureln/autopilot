@@ -6,6 +6,7 @@ import type { Harness } from "./types.ts";
 const DIR = new URL("../../docker/opencode/", import.meta.url).pathname;
 
 export const opencode: Harness = {
+  login: { kind: "api-key", names: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY", "GEMINI_API_KEY"] },
   dockerDir: DIR,
   imageFiles: ["Dockerfile", "opencode.json", "feature/install.sh"],
   featureId: "autopilot-opencode",

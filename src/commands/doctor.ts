@@ -27,7 +27,7 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
 
 function clientChecks(): Check[] {
   return [
-    ...requiredTools("env").map((tool): Check => ({ name: tool, run: async () => (found(tool) ? ok() : fail(`${tool} is not installed`, installCommand(tool, process.platform))) })),
+    ...requiredTools(false).map((tool): Check => ({ name: tool, run: async () => (found(tool) ? ok() : fail(`${tool} is not installed`, installCommand(tool, process.platform))) })),
     {
       name: "gh login",
       run: async () => {
