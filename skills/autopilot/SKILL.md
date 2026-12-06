@@ -211,15 +211,17 @@ These commands act on the default host. To act on another host, pass `--host <na
 
 ```sh
 autopilot hosts                   # the hosts, and which one is the default
+autopilot version                 # the release of this machine and of the host
 autopilot doctor [--repo example-org/app]   # why it does not work: the client, the host and the repo, with the fix for each problem
 autopilot status                  # service, release, watched entries, last 20 log lines
 autopilot logs [--since 1h]       # service log, default: last 100 lines
 autopilot logs --audit [--since 1d]   # JSON audit events: secret reads, gates, merges
 autopilot watch example-org/app   # or a whole account: autopilot watch example-org
+autopilot labels --repo example-org/app   # create the autopilot labels now, not at the first issue
 autopilot watch example-org/app --remove
 autopilot watch                   # list what the host watches
 autopilot stop                    # stop the service; autopilot start starts it again
-autopilot update [--version vX.Y.Z]
+autopilot update                  # the latest release, on this machine and on the host
 ```
 
 `autopilot watch` prints the GitHub App install page and opens it when the App is not installed on that account. The host starts to poll a new entry at the next loop. Each log line names the issue as `owner/repo#n`. Search for it in `autopilot logs` to see what the host did. A line "ignored, the autopilot label was added by X, not an owner" means the wrong account added the label.

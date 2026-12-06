@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the autopilot client for the current user, without root:
 #   curl -fsSL https://marcaureln.com/autopilot/install.sh | sh
-#   sh install.sh v1.2.3    # a given release instead of the latest
+#   curl -fsSL https://marcaureln.com/autopilot/install.sh | sh -s -- v1.2.3    # an older release
 set -eu
 
 repo=marcaureln/autopilot

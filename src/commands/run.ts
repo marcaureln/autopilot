@@ -782,7 +782,7 @@ async function pollRepo(loop: Loop, state: LoopState, installationId: number, re
   const issues = (await repoGitHub.listOpenIssues(TRIGGER_LABEL)).filter((issue) => !state.running.has(`${repoKey}#${issue.number}`));
   if (issues.length === 0 || state.running.size >= host.concurrency) return;
   if (!state.labelsReady.has(repoKey)) {
-    await repoGitHub.ensureLabels(LABELS);
+    await repoGitHub.createMissingLabels(LABELS);
     state.labelsReady.add(repoKey);
   }
   const bot = await github.appLogin();

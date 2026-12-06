@@ -7,6 +7,7 @@ import { loadHost, type Host } from "../core/host.ts";
 import { LOCAL_TARGET } from "../core/hosts.ts";
 import { hostLayout, LOCAL_LAYOUT, parseOS, type Layout } from "../core/layout.ts";
 import { RELEASE_TAG } from "../core/setup.ts";
+import { step } from "../core/style.ts";
 
 const RELEASE_REPO = "marcaureln/autopilot";
 // scripts/setup.sh and scripts/setup-macos.sh give the systemd unit and the launchd job this name.
@@ -67,9 +68,9 @@ export function parseTag(value: string): string {
 
 export async function latestRelease(): Promise<string> {
   const response = await fetch(`https://api.github.com/repos/${RELEASE_REPO}/releases/latest`, { headers: { accept: "application/vnd.github+json" } });
-  if (response.status === 404) throw new Error(`${RELEASE_REPO} has no release (404). Pass --version <tag>.`);
-  if (response.status === 403) throw new Error(`GitHub refused the request for the latest release of ${RELEASE_REPO} (403). This is probably the rate limit for your IP address. Try again later, or pass --version <tag>.`);
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release of ${RELEASE_REPO}. Try again later, or pass --version <tag>.`);
+  if (response.status === 404) throw new Error(`${RELEASE_REPO} has no release (404).`);
+  if (response.status === 403) throw new Error(`GitHub refused the request for the latest release of ${RELEASE_REPO} (403). This is probably the rate limit for your IP address. Try again later.`);
+  if (!response.ok) throw new Error(`GitHub answered ${response.status} for the latest release of ${RELEASE_REPO}. Try again later.`);
   const release: unknown = await response.json();
   if (typeof release !== "object" || release === null || !("tag_name" in release) || typeof release.tag_name !== "string") {
     throw new Error(`unexpected answer for the latest release of ${RELEASE_REPO}`);
@@ -88,22 +89,21 @@ export async function installRelease(remote: Connection, release: Release, docke
   const dir = remote.layout.release(release.kind === "github" ? release.tag : release.commit);
   const { shell, sudo } = remote;
   if ((await shell.run(`test -d ${dir}`)) !== 0) {
-    const [step, extract, input] =
+    const [action, extract, input] =
       release.kind === "github"
         ? [`download ${release.tag}`, `curl -fsSL https://github.com/${RELEASE_REPO}/archive/refs/tags/${release.tag}.tar.gz | tar -xz --no-same-owner --no-same-permissions --strip-components=1 -C ${dir}.tmp`, undefined]
         : [`upload ${release.commit}`, `tar -x --no-same-owner --no-same-permissions -C ${dir}.tmp`, release.archive()];
-    console.log(`==> ${step}`);
-    await must(shell, step, `${sudo}sh -c 'set -e; umask 022; rm -rf ${dir}.tmp; mkdir -p ${dir}.tmp; ${extract}; mv ${dir}.tmp ${dir}'`, input);
+    step(action);
+    await must(shell, action, `${sudo}sh -c 'set -e; umask 022; rm -rf ${dir}.tmp; mkdir -p ${dir}.tmp; ${extract}; mv ${dir}.tmp ${dir}'`, input);
   }
   // On macOS one user runs the service and the management commands, so no account gains rights from the release.
   if (remote.layout.os === "linux") await assertRootOnly(remote, dir);
   await must(shell, "setup.sh", `${sudo}bash ${dir}/scripts/setup.sh ${dir} ${docker}`);
 }
 
-export async function update(path: string, version: string | undefined): Promise<void> {
+export async function update(path: string): Promise<void> {
   const host = loadHost(path);
-  const tag = version ? parseTag(version) : await latestRelease();
-  await installRelease(await connect(LOCAL_TARGET), { kind: "github", tag }, host.docker);
+  await installRelease(await connect(LOCAL_TARGET), { kind: "github", tag: await latestRelease() }, host.docker);
 }
 
 const launchdJob = (): string => `gui/${process.getuid?.()}/${SERVICE}`;

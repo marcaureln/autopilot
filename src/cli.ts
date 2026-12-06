@@ -2,7 +2,8 @@
 import { existsSync } from "node:fs";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { unwatch, watch, watched } from "./commands/watch.ts";
-import { forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, type HostSetupOptions } from "./commands/client.ts";
+import { createLabels } from "./commands/labels.ts";
+import { clientVersion, forward, readApiKey, readAppKey, readClaudeToken, selfUpdate, showVersion, type HostSetupOptions } from "./commands/client.ts";
 import { doctor } from "./commands/doctor.ts";
 import { githubLogin } from "./commands/github-login.ts";
 import { clientLogin, hostLogin, LOGIN_USAGE, parseHarness } from "./commands/login.ts";
@@ -34,6 +35,8 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               Watch an account, org or repo for issues with the autopilot label. If the App
                               is not installed there, print its install page. --remove stops watching it.
                               With no argument, show what the host watches
+  labels                      Create the autopilot labels that the repo of --repo does not have. The host
+                              also creates them at the first issue with the autopilot label
   start                       Start the service and show its status
   stop                        Stop the service until the next start or restart of the host
   status                      Show the service, release, watched entries and last logs
@@ -42,10 +45,12 @@ AUTOPILOT_HOST, else to the default host of the hosts file. For the target "loca
                               trail (default: --since 1d)
   github login                Sign the host in to GitHub as you, for the autopilot GitHub App. It prints a
                               code and opens the GitHub page where you type it. The token stays on the host
-  update [--version <tag>]    Install a release from GitHub (default: the latest) on this client, then on
-                              the host, and restart the service
+  update                      Install the latest release from GitHub on this client, then on the host,
+                              and restart the service. To install an older release, see install.sh
 
 Commands that run on the client:
+  version                     Show the release of this client and of the host. -v and --version show the
+                              release of this client only
   setup [--own-app] [--config <file> --yes]
                               Set up a host in one wizard: install it, sign it in to GitHub with the
                               autopilot GitHub App (you type a code on GitHub), sign Claude Code in on the host,
@@ -62,8 +67,9 @@ Commands that run on the client:
                               instead; OpenCode and Antigravity need one. The secret goes to the host only
   hosts                       Show the hosts of the hosts file and which one is the default
   hosts add <name> <ssh-target | local> [--owner <login> --app-id <id>] [--app-key <pem file>]
-            [--api-key <NAME>]... [--version <tag> | --from-checkout]
-                              Write host.json if it is missing, install a release (or the current commit),
+            [--api-key <NAME>]... [--from-checkout]
+                              Write host.json if it is missing, install the release of this client (from a
+                              checkout: the latest release, or the current commit with --from-checkout),
                               and push each host secret that the host does not have: the App key (--app-key,
                               else the key that setup saved) and the Claude token ($CLAUDE_CODE_OAUTH_TOKEN,
                               else a hidden prompt). --api-key adds a provider key for OpenCode to host.json (NAME is the env var,
@@ -102,7 +108,7 @@ Options:
 
 The hosts file is ~/.config/autopilot/hosts.json ($XDG_CONFIG_HOME/autopilot/hosts.json). It holds no secret.`;
 
-const HOST_COMMANDS = ["watch", "start", "stop", "status", "logs", "update", "github"];
+const HOST_COMMANDS = ["watch", "labels", "start", "stop", "status", "logs", "update", "github"];
 
 // A typo in an option gets one line and the help hint, not a stack trace.
 function parseCommandLine<T extends ParseArgsConfig>(config: T): ReturnType<typeof parseArgs<T>> {
@@ -125,7 +131,6 @@ const { values, positionals } = parseCommandLine({
     foreground: { type: "boolean", default: false },
     audit: { type: "boolean", default: false },
     since: { type: "string" },
-    version: { type: "string" },
     owner: { type: "string" },
     "app-id": { type: "string" },
     "from-checkout": { type: "boolean", default: false },
@@ -140,6 +145,7 @@ const { values, positionals } = parseCommandLine({
     "own-app": { type: "boolean", default: false },
     yes: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
+    version: { type: "boolean", short: "v", default: false },
   },
 });
 
@@ -159,7 +165,7 @@ function hostSetupOptions(): HostSetupOptions {
     claude_token: () => readClaudeToken(interactive),
     api_key: (name: string) => readApiKey(name, interactive),
   };
-  return { owner: values.owner, appId, version: values.version, fromCheckout: values["from-checkout"], apiKeys: values["api-key"], sources };
+  return { owner: values.owner, appId, fromCheckout: values["from-checkout"], apiKeys: values["api-key"], sources };
 }
 
 function optionalRepo(): Repo | undefined {
@@ -181,14 +187,15 @@ function targetRepo(): Repo {
 async function main(): Promise<void> {
   const [command = ""] = positionals;
   const hostFile = values.config ?? HOST_FILE;
+  if (values.version) return console.log(`autopilot ${clientVersion()}`);
   // The service runs `start --foreground` on the host itself: never forwarded.
   if (HOST_COMMANDS.includes(command) && !(command === "start" && values.foreground)) {
     const target = selectedHost()?.target;
     if (target) {
-      if (command === "update") await selfUpdate(values.version);
+      if (command === "update") await selfUpdate();
       const options = [
+        ...(command === "labels" ? ["--repo", `${targetRepo().owner}/${targetRepo().name}`] : []),
         ...(values.since ? ["--since", values.since] : []),
-        ...(values.version ? ["--version", values.version] : []),
         ...(values.remove ? ["--remove"] : []),
         ...(values.audit ? ["--audit"] : []),
       ];
@@ -233,6 +240,9 @@ async function main(): Promise<void> {
       if (positionals[1] !== "login" || positionals.length > 2) throw new Error("usage: autopilot github login");
       await githubLogin(hostFile, auditLog);
       break;
+    case "labels":
+      await createLabels(hostFile, targetRepo(), auditLog);
+      break;
     case "watch": {
       const entry = positionals[1];
       if (entry === undefined) watched(hostFile);
@@ -248,7 +258,7 @@ async function main(): Promise<void> {
       else showLogs(values.since);
       break;
     case "update":
-      await update(hostFile, values.version);
+      await update(hostFile);
       break;
     case "init": {
       await init({ repo: targetRepo(), host: selectedHost()?.target, skills: values.skill, notesFile: values.notes, claudeToken: () => readClaudeToken(process.stdin.isTTY) });
@@ -282,7 +292,10 @@ async function main(): Promise<void> {
       break;
     }
     case "setup":
-      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, version: values.version, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
+      await setup({ configFile: values.config, yes: values.yes, host: values.host, name: values.name, fromCheckout: values["from-checkout"], appKey: values["app-key"], ownApp: values["own-app"] });
+      break;
+    case "version":
+      await showVersion(selectedHost());
       break;
     case "doctor":
       process.exitCode = await doctor({ hostFile, host: selectedHost, repo: optionalRepo() });

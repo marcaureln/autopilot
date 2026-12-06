@@ -1,3 +1,4 @@
+import { styleText } from "node:util";
 import type { Config } from "./config.ts";
 import { GRYPE_DB_MAX_AGE_MS, planChecks } from "./checks.ts";
 import { containerName } from "./docker.ts";
@@ -17,12 +18,18 @@ export const warn = (problem: string, fix: string): Verdict => ({ status: "warn"
 export const fail = (problem: string, fix: string): Verdict => ({ status: "fail", problem, fix });
 export const skipped = (reason: string): Verdict => ok(`skipped, ${reason}`);
 
-const STATUS_LABELS = { ok: "OK  ", warn: "WARN", fail: "FAIL" };
+const STATUS_LABELS = { ok: styleText("green", "OK  "), warn: styleText("yellow", "WARN"), fail: styleText("red", "FAIL") };
 
 export function formatResult(name: string, verdict: Verdict): string[] {
   const label = STATUS_LABELS[verdict.status];
-  if (verdict.status === "ok") return [`${label}  ${name}${verdict.note === undefined ? "" : `: ${verdict.note}`}`];
-  return [`${label}  ${name}`, ...verdict.problem.split("\n").map((line) => `      ${line}`), `      fix: ${verdict.fix}`];
+  if (verdict.status === "ok") return [`${label}  ${name}${verdict.note === undefined ? "" : styleText("dim", `: ${verdict.note}`)}`];
+  return [`${label}  ${styleText("bold", name)}`, ...verdict.problem.split("\n").map((line) => `      ${line}`), `      ${styleText("dim", "fix:")} ${styleText("cyan", verdict.fix)}`];
+}
+
+export const section = (title: string): string => styleText("bold", title);
+
+export function summary(failed: number): string {
+  return failed === 0 ? styleText("green", "No problem found.") : styleText("red", `${failed} check${failed === 1 ? "" : "s"} failed.`);
 }
 
 export async function runDoctor(checks: Check[], print: (line: string) => void): Promise<number> {
@@ -58,21 +65,12 @@ export function diskVerdict(freeBytes: number): Verdict {
   return fail(`the host has ${gib(freeBytes)} of free disk: the images and worktrees need about ${gib(MIN_DISK)}`, "free space on the host, for example with docker image prune --all");
 }
 
-function isNewer(a: string, b: string): boolean {
-  const parts = (tag: string) => tag.slice(1).split(".").map(Number);
-  const [left, right] = [parts(a), parts(b)];
-  for (const [index, value] of left.entries()) {
-    if (value !== right[index]) return value > (right[index] ?? 0);
-  }
-  return false;
-}
-
-export function releaseVerdict(client: string | undefined, host: string, target: string): Verdict {
+export function releaseVerdict(client: string | undefined, host: string): Verdict {
   if (!RELEASE_TAG.test(host)) return ok(`the host runs the checkout build ${host}`);
   if (client === undefined) return ok(`the host runs ${host}, this client runs from a checkout`);
   if (client === host) return ok(host);
   const problem = `this client is ${client}, the host runs ${host}`;
-  return fail(problem, isNewer(host, client) ? `autopilot update --version ${host}` : `autopilot update --host ${target} --version ${client}`);
+  return fail(problem, "autopilot update");
 }
 
 const LOW_QUOTA = 0.1;
@@ -80,7 +78,7 @@ const LOW_QUOTA = 0.1;
 export function quotaVerdict(quotas: { core: Quota; search: Quota }): Verdict {
   for (const [name, quota] of Object.entries(quotas)) {
     if (quota.remaining < quota.limit * LOW_QUOTA) {
-      return fail(`the ${name} quota has ${quota.remaining} of ${quota.limit} calls left until ${quota.resetAt.toISOString()}`, "wait for the reset (the host polls again by itself), or stop the host until then with autopilot stop");
+      return fail(`the ${name} quota has ${quota.remaining} of ${quota.limit} calls left until ${quota.resetAt.toISOString()}`, "wait for the reset: the host polls again by itself");
     }
   }
   return ok(`core ${quotas.core.remaining}/${quotas.core.limit}, search ${quotas.search.remaining}/${quotas.search.limit}`);
@@ -91,7 +89,7 @@ export function labelsVerdict(existing: string[], repo: string): Verdict {
   if (missing.length === 0) return ok();
   return warn(
     `missing labels: ${missing.map((label) => label.name).join(", ")}`,
-    missing.map((label) => `gh label create ${label.name} --repo ${repo} --color ${label.color} --description "${label.description}"`).join("; "),
+    `autopilot labels --repo ${repo}`,
   );
 }
 
@@ -135,7 +133,7 @@ export function ciJobsVerdict(config: Config, jobs: string[]): Verdict {
   if (config.verify.mode !== "ci") return ok("verify.mode is host");
   const missing = missingCiJobs(config.verify.required, jobs);
   if (missing.length === 0) return ok();
-  return fail(`verify.required names no job in .github/workflows/: ${missing.join(", ")}`, "name a job of a workflow after each one, or change verify.required in .github/autopilot.json");
+  return fail(`verify.required names no job in .github/workflows/: ${missing.join(", ")}`, "rename the job, or change verify.required in .github/autopilot.json");
 }
 
 export function checkCommandsVerdict(config: Config): Verdict {
@@ -155,7 +153,7 @@ export function workflowSecretsVerdict(canChangeWorkflows: boolean, actionsSecre
   if (actionsSecrets === 0) return ok("the repo has no Actions secrets");
   return warn(
     `the App can change workflows and the repo has ${actionsSecrets} Actions secrets: a changed workflow runs with them before review`,
-    "move the secrets to a GitHub Environment with required reviewers (Settings, Environments), and name that environment in the jobs that need them",
+    "move the secrets to a GitHub Environment with required reviewers",
   );
 }
 

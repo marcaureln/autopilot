@@ -1,16 +1,39 @@
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { confirm, isCancel, log, password, text } from "@clack/prompts";
 import type { Audit } from "../core/audit.ts";
 import { CONFIG_DIR } from "../core/config-dir.ts";
 import { createGitHub, type AppInfo } from "../core/github.ts";
 import { addApiKeys, API_KEY_PREFIX, hostSecretFiles, parseHost, secretLabel, type Host, type HostSecret, type HostSecretFile } from "../core/host.ts";
-import { LOCAL_TARGET, RUN_HERE } from "../core/hosts.ts";
-import { connect, installRelease, latestRelease, must, parseTag, SERVICE, type Release, type Connection } from "./host.ts";
+import { LOCAL_TARGET, RUN_HERE, type HostRef } from "../core/hosts.ts";
+import { RELEASE_TAG, releaseId } from "../core/setup.ts";
+import { connect, installRelease, latestRelease, must, reach, SERVICE, type Release, type Connection } from "./host.ts";
+import { step } from "../core/style.ts";
 
 const CLI_ROOT = new URL("../../", import.meta.url).pathname;
+
+export function clientRelease(): string | undefined {
+  const name = basename(realpathSync(CLI_ROOT));
+  return RELEASE_TAG.test(name) ? name : undefined;
+}
+
+export function clientVersion(): string {
+  const tag = clientRelease();
+  if (tag) return tag;
+  const commit = spawnSync("git", ["-C", CLI_ROOT, "rev-parse", "--short", "HEAD"], { encoding: "utf8" }).stdout.trim();
+  return `checkout ${commit || CLI_ROOT}`;
+}
+
+export async function showVersion(host: HostRef | undefined): Promise<void> {
+  console.log(`autopilot ${clientVersion()}`);
+  if (!host) return;
+  const remote = await reach(host.target);
+  const { code, stdout } = await remote.shell.capture(`readlink ${remote.layout.current}`);
+  const release = code === 0 ? releaseId(stdout.trim()) : "no release installed";
+  console.log(`host ${host.savedName ?? host.target}: ${RELEASE_TAG.test(release) ? release : `checkout ${release}`}`);
+}
 const HOST_SCHEMA = "https://raw.githubusercontent.com/marcaureln/autopilot/main/schema/host.schema.json";
 const APP_KEY_SECRET = "file:app-key.pem";
 const CLAUDE_TOKEN_SECRET = "file:claude-token";
@@ -36,15 +59,18 @@ export function openInBrowser(url: string): void {
 }
 
 // The client does not know the OS of the host. Host setup puts the command in these places.
-export function hostCommand(args: string[]): string {
+// The host writes to a pipe, so it drops the colors unless the client asks for them. sudo resets the
+// environment, so the variable goes through env.
+export function hostCommand(args: string[], color = false): string {
   const quoted = [`--host=${RUN_HERE}`, ...args].map(shellQuote).join(" ");
-  return `case $(uname -s) in Darwin) exec "$HOME/.autopilot/bin/autopilot" ${quoted} ;; *) exec sudo autopilot ${quoted} ;; esac`;
+  const env = color ? "env FORCE_COLOR=1 " : "";
+  return `case $(uname -s) in Darwin) exec ${env}"$HOME/.autopilot/bin/autopilot" ${quoted} ;; *) exec sudo ${env}autopilot ${quoted} ;; esac`;
 }
 
 // `input` goes to the host command on stdin, so a secret value never becomes an argument.
 export function forward(target: string, args: string[], input?: string): Promise<number> {
   const [program, through]: [string, string[]] = target === LOCAL_TARGET ? ["sh", ["-c"]] : ["ssh", [target]];
-  const command = [...through, hostCommand(args)];
+  const command = [...through, hostCommand(args, process.stdout.isTTY && !process.env.NO_COLOR)];
   const child = input === undefined ? spawn(program, command, { stdio: ["inherit", "pipe", "inherit"] }) : spawn(program, command, { stdio: ["pipe", "pipe", "inherit"] });
   // If the host command exits before it reads stdin, the exit code reports it: the EPIPE adds nothing.
   child.stdin?.on("error", () => undefined);
@@ -170,7 +196,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
     const text = addApiKeys(stdout, options.apiKeys);
     if (text === stdout) return host;
     const updated = parseHost(text, "the updated host.json");
-    console.log(`==> host.json (adds ${options.apiKeys.join(", ")})`);
+    step(`host.json (adds ${options.apiKeys.join(", ")})`);
     await must(remote.shell, "host.json", writeHostFile(remote, path, "644"), Buffer.from(text));
     return updated;
   }
@@ -178,7 +204,7 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
   if (options.appId !== undefined && !options.owner) throw new Error("the host has no host.json yet: pass --owner <login> with --app-id <id>");
   const text = addApiKeys(JSON.stringify(initialHostFile({ name: remote.name, owner: options.owner, appId: options.appId }), null, 2) + "\n", options.apiKeys);
   const host = parseHost(text, "the new host.json");
-  console.log(`==> host.json (new, host name ${host.name})`);
+  step(`host.json (new, host name ${host.name})`);
   await must(remote.shell, "host.json", writeHostFile(remote, path, "644"), Buffer.from(text));
   return host;
 }
@@ -186,12 +212,12 @@ async function hostFile(remote: Connection, options: { owner?: string; appId?: n
 export type HostSetupOptions = { owner?: string; appId?: number; version?: string; fromCheckout: boolean; apiKeys: string[]; sources: SecretSources };
 
 export async function hostSetup(target: string, options: HostSetupOptions): Promise<HostSecret[]> {
-  const release: Release = options.fromCheckout ? checkoutRelease() : { kind: "github", tag: options.version ? parseTag(options.version) : await latestRelease() };
+  const release: Release = options.fromCheckout ? checkoutRelease() : { kind: "github", tag: options.version ?? clientRelease() ?? (await latestRelease()) };
   const remote = await connect(target);
   const host = await hostFile(remote, options);
   const files = hostSecretFiles(host.secrets, remote.layout);
   const missing = await missingSecrets(remote, files);
-  for (const file of files) if (!missing.includes(file)) console.log(`==> ${secretLabel(file.secret)}: already on the host`);
+  for (const file of files) if (!missing.includes(file)) step(`${secretLabel(file.secret)}: already on the host`);
 
   // The values come before the install, so the questions do not wait for it.
   const values: { file: HostSecretFile; value: string }[] = [];
@@ -199,7 +225,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
     const { secret } = file;
     const source = secret === "app_key" ? options.sources.app_key : secret === "claude_token" ? options.sources.claude_token : () => options.sources.api_key(secret.slice(API_KEY_PREFIX.length));
     if (!source) {
-      console.log(`==> ${secretLabel(secret)}: after the install, with autopilot login`);
+      step(`${secretLabel(secret)}: after the install, with autopilot login`);
       continue;
     }
     const value = await source();
@@ -211,7 +237,7 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
 
   // setup.sh makes the secrets folder and its group, so the files come after it.
   for (const { file, value } of values) {
-    console.log(`==> ${secretLabel(file.secret)}`);
+    step(`${secretLabel(file.secret)}`);
     await must(remote.shell, secretLabel(file.secret), writeSecretFile(remote, file.path), Buffer.from(value));
   }
   if (values.length > 0) {
@@ -222,9 +248,9 @@ export async function hostSetup(target: string, options: HostSetupOptions): Prom
   return missing.map((file) => file.secret);
 }
 
-export async function selfUpdate(version: string | undefined): Promise<void> {
+export async function selfUpdate(): Promise<void> {
   if (existsSync(join(CLI_ROOT, ".git"))) return console.log(`note: this client runs from the checkout ${CLI_ROOT}: update it with git pull`);
-  const tag = version ? parseTag(version) : await latestRelease();
+  const tag = await latestRelease();
   const result = spawnSync("sh", [join(CLI_ROOT, "install.sh"), tag], { stdio: "inherit" });
   if (result.status !== 0) throw new Error(`install.sh ${tag} failed (exit ${result.status})`);
 }

@@ -10,6 +10,7 @@ import { onboardingBody, ownPull, type Onboarding, type PullListing } from "../c
 import { ONBOARDING_BRANCH, type Repo } from "../core/repo.ts";
 import { LABELS } from "../core/state.ts";
 import { forward } from "./client.ts";
+import { step } from "../core/style.ts";
 
 const LIMITS = { memory: "6g", cpus: 2, pids: 1024 };
 
@@ -37,7 +38,7 @@ function fetchSkills(entries: string[], jobDir: string): string {
     let dir: string;
     if (source.kind === "path") {
       if (!existsSync(source.path)) {
-        console.log(`==> --skill ${entry} is not on this machine: the onboarding agent runs without it, the host reads it`);
+        step(`--skill ${entry} is not on this machine: the onboarding agent runs without it, the host reads it`);
         continue;
       }
       dir = source.path;
@@ -52,11 +53,11 @@ function fetchSkills(entries: string[], jobDir: string): string {
   return skillsDir;
 }
 
-function ensureLabels(repo: string): void {
+function createMissingLabels(repo: string): void {
   const existing = new Set(run("gh", ["label", "list", "--repo", repo, "--limit", "500", "--json", "name", "--jq", ".[].name"]).split("\n"));
   for (const label of LABELS.filter((label) => !existing.has(label.name))) {
     run("gh", ["label", "create", label.name, "--repo", repo, "--color", label.color, "--description", label.description]);
-    console.log(`==> label ${label.name} created`);
+    step(`label ${label.name} created`);
   }
 }
 
@@ -88,10 +89,10 @@ export async function init(options: InitOptions): Promise<void> {
       say: (line) => console.log(line),
     });
 
-    ensureLabels(repo);
+    createMissingLabels(repo);
     let host: Onboarding["host"] = { kind: "none" };
     if (options.host) {
-      console.log("==> watch the repo on the host");
+      step("watch the repo on the host");
       if ((await forward(options.host, ["watch", repo])) !== 0) throw new Error("the host could not watch the repo");
       host = { kind: "watched" };
     }
