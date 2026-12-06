@@ -40,7 +40,7 @@ curl -fsSL https://marcaureln.com/autopilot/install.sh | sh
 autopilot setup
 ```
 
-The wizard asks for the host, installs autopilot there, and signs the host in to GitHub with the shared autopilot App: you type a code on GitHub and install the App. Then it runs `claude setup-token` on the host, and you paste the token. The host then watches your account. Nothing secret passes through your machine. It does only what is missing, so you can run it again at any time. To use a GitHub App of your own, run `autopilot setup --own-app`. For each step, and for a setup without prompts, see the [setup reference](skills/autopilot/references/setup.md).
+The wizard asks for the host, installs autopilot there, and signs the host in to GitHub with the shared autopilot App. You type a code on GitHub and install the App. Then it runs `claude setup-token` on the host, and you paste the token. The host then watches your account. Nothing secret passes through your machine. It does only what is missing, so you can run it again at any time. To use a GitHub App of your own, run `autopilot setup --own-app`. For each step, and for a setup without prompts, see the [setup reference](skills/autopilot/references/setup.md).
 
 ## Use it
 

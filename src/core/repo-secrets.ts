@@ -3,7 +3,7 @@ import type { Repo } from "./repo.ts";
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/;
 
 // GitHub owner names cannot hold an underscore, so the first one splits owner and repo.
-export function itemTitle(repo: Repo): string {
+export function repoFileStem(repo: Repo): string {
   return `${repo.owner}_${repo.name}`.toLowerCase();
 }
 

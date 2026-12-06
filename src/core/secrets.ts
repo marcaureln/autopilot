@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Audit } from "./audit.ts";
 import { LOCAL_LAYOUT } from "./layout.ts";
 import type { Repo } from "./repo.ts";
-import { envFile, itemTitle, parseSecretsFile } from "./repo-secrets.ts";
+import { envFile, repoFileStem, parseSecretsFile } from "./repo-secrets.ts";
 
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -20,10 +20,10 @@ export function readSecret(reference: string, reason: string, audit: Audit): str
   return value;
 }
 
-// ---- Repo secrets: one env file per repo, written by root on a Linux host ----
+// ---- Repo secrets: one env file per repo ----
 
 function repoFile(repo: Repo): string {
-  return join(LOCAL_LAYOUT.secretsDir, "repos", `${itemTitle(repo)}.env`);
+  return join(LOCAL_LAYOUT.secretsDir, "repos", `${repoFileStem(repo)}.env`);
 }
 
 function readRepoFile(repo: Repo): Record<string, string> | undefined {
@@ -37,7 +37,7 @@ function readRepoFile(repo: Repo): Record<string, string> | undefined {
 
 export function readRepoSecrets(repo: Repo, reason: string, audit: Audit): Record<string, string> {
   const values = readRepoFile(repo);
-  if (values) audit({ event: "secret.read", reference: `file:repos/${itemTitle(repo)}.env`, reason, result: "ok" });
+  if (values) audit({ event: "secret.read", reference: `file:repos/${repoFileStem(repo)}.env`, reason, result: "ok" });
   return values ?? {};
 }
 
@@ -60,7 +60,6 @@ export function writeRepoSecrets(repo: Repo, values: Record<string, string>): vo
   writeSecretFile(repoFile(repo), envFile(values));
 }
 
-// A host secret, such as the Claude token, at its file:<name> reference.
 export function writeHostSecret(reference: string, value: string): void {
   const name = reference.startsWith("file:") ? reference.slice("file:".length) : "";
   if (!FILE_NAME.test(name)) throw new Error(`${reference} is not file:<name>`);

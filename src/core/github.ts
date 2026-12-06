@@ -139,14 +139,13 @@ export class RateLimited extends GitHubError {
 }
 
 // A raw Octokit error can carry an HTML page. A message that says what to do replaces it.
-// refused: what a 401 means for this sign-in, and what to do.
-function mapRequestErrors(octokit: Octokit, refused: string): Octokit {
+function mapRequestErrors(octokit: Octokit, unauthorizedMessage: string): Octokit {
   octokit.hook.error("request", (error, options) => {
     if (!(error instanceof Error) || !("status" in error) || typeof error.status !== "number") throw error;
     const { status } = error;
     const request = `${options.method} ${new URL(octokit.request.endpoint.parse(options).url).pathname}`;
     if (status === 401) {
-      throw new GitHubError(refused, status, { cause: error });
+      throw new GitHubError(unauthorizedMessage, status, { cause: error });
     }
     if ((status === 403 || status === 429) && headerOf(error, "x-ratelimit-remaining") === "0") {
       const reset = Number(headerOf(error, "x-ratelimit-reset"));
@@ -240,7 +239,6 @@ function installationAccess(octokit: Octokit, installationId: number, repo: Repo
 }
 
 function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }: Repo): RepoGitHub {
-
   const issueParams = (issue: number) => ({ owner, repo, issue_number: issue });
   // Any App with the checks permission, or anyone with write access through a commit status, can post
   // a result with any name. Only GitHub Actions runs count, so the repo's workflows decide.
@@ -397,7 +395,7 @@ function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }:
       return commits.map((commit) => commit.sha);
     },
     async statuses(sha, botLogin) {
-      // Anyone with write access can post a status with any context, so only the bot's own count.
+      // Anyone with write access can post a status with any context, so only the host's own count.
       // GitHub lists the statuses newest first.
       const { data } = await octokit.repos.listCommitStatusesForRef({ owner, repo, ref: sha, per_page: 100 });
       const statuses: Statuses = {};
@@ -481,8 +479,8 @@ function repoGitHub(octokit: Octokit, access: RepoAccess, { owner, name: repo }:
 }
 
 export function createGitHub(auth: { appId: number; privateKey: string }, audit: Audit): GitHub {
-  const refused = `GitHub refused the App key (401). It is not a key of App ${auth.appId}, or the App was deleted.`;
-  const app = mapRequestErrors(new Octokit({ authStrategy: createAppAuth, auth, log: quiet }), refused);
+  const unauthorizedMessage = `GitHub refused the App key (401). It is not a key of App ${auth.appId}, or the App was deleted.`;
+  const app = mapRequestErrors(new Octokit({ authStrategy: createAppAuth, auth, log: quiet }), unauthorizedMessage);
   const clients = new Map<number, Octokit>();
   const installationIds = new Map<string, number>();
   let info: AppInfo | undefined;
@@ -490,7 +488,7 @@ export function createGitHub(auth: { appId: number; privateKey: string }, audit:
   function asInstallation(installationId: number): Octokit {
     let octokit = clients.get(installationId);
     if (!octokit) {
-      octokit = mapRequestErrors(cacheGetsByEtag(new Octokit({ authStrategy: createAppAuth, auth: { ...auth, installationId }, log: quiet })), refused);
+      octokit = mapRequestErrors(cacheGetsByEtag(new Octokit({ authStrategy: createAppAuth, auth: { ...auth, installationId }, log: quiet })), unauthorizedMessage);
       clients.set(installationId, octokit);
     }
     return octokit;

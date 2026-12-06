@@ -43,7 +43,6 @@ export function tokensOf(answer: unknown, now: number): UserTokens | { error: st
   const refreshToken = field(answer, "refresh_token");
   const expiresIn = field(answer, "expires_in");
   const refreshExpiresIn = field(answer, "refresh_token_expires_in");
-  // Without a refresh token, the App does not expire its user tokens: the host could not keep a session.
   if (typeof accessToken !== "string" || typeof refreshToken !== "string" || typeof expiresIn !== "number" || typeof refreshExpiresIn !== "number") {
     return { error: "GitHub sent no refresh token: turn on 'Expire user authorization tokens' in the App settings" };
   }
@@ -52,7 +51,6 @@ export function tokensOf(answer: unknown, now: number): UserTokens | { error: st
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// show gets the page and the code that the user types there.
 export async function deviceLogin(post: Post, show: (url: string, code: string) => void, wait: (ms: number) => Promise<unknown> = sleep): Promise<UserTokens> {
   const start = await post("https://github.com/login/device/code", { client_id: SHARED_APP.clientId });
   const deviceCode = field(start, "device_code");

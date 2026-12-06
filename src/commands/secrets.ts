@@ -54,8 +54,6 @@ async function valuesOf(command: { action: "set"; name: string } | { action: "se
   return values;
 }
 
-// The values live in the repo's env file on the host.
-
 // On the client.
 export async function sendSecrets(target: string, command: SecretsCommand, repo: Repo): Promise<number> {
   const repoArgs = ["--repo", `${repo.owner}/${repo.name}`];

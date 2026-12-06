@@ -302,7 +302,7 @@ export async function setup(options: SetupOptions): Promise<void> {
     const login = githubSignIn(options);
     own = { app: await githubApp(options, config, existing?.app_id), login };
   }
-  // A token in the environment, or an own App (the old path), goes up with the install. Else the
+  // A token in the environment, or an own App, goes up with the install. Else the
   // person signs Claude in on the host, so this machine needs no Claude Code.
   const envToken = process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim();
   const claudeToken = envToken ? async () => envToken : ownApp ? () => readClaudeToken(!options.yes) : undefined;

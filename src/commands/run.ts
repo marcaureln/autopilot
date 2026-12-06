@@ -588,7 +588,7 @@ async function checksAndMergeGate(job: Working, config: Config, pull: BotPull, r
     }
     return;
   }
-  // Someone with write access can push to the bot's branch. Only a head the host pushed for this
+  // Someone with write access can push to the host's branch. Only a head the host pushed for this
   // issue is fixed or merged; its ancestors are then the host's commits too.
   const pushedByAutopilot = (await repoGitHub.pushedFor(sha, ctx.bot)) === issue.number;
 

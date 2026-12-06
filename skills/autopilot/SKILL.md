@@ -26,7 +26,7 @@ To set up from nothing, read `references/setup.md` and follow it. In short:
 2. Ask the user to run `autopilot setup` in their terminal. The wizard installs the host, signs it in to GitHub with the shared autopilot App (the user types a code on GitHub and installs the App), signs Claude Code in on the host, and watches the user's account. The host keeps its secrets in files.
 3. If `setup` stops, do the steps one by one: `autopilot hosts add`, `autopilot github login`, `autopilot login`. `references/setup.md` gives each step.
 4. Check with `autopilot doctor`. Each line must be OK.
-5. Label a first issue. A repo with no config gets an onboarding pull request first: merge it, then the issue continues.
+5. Label a first issue. A repo with no config gets an onboarding pull request first. Merge it, and the issue continues.
 
 ## Onboard a repo with an issue
 

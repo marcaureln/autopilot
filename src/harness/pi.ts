@@ -35,12 +35,12 @@ export const pi: Harness = {
   missingCredential: ({ apiKeys }) =>
     Object.keys(apiKeys).length > 0 || hasSignIn("pi", SIGN_IN) ? undefined : "pi needs a sign-in or a provider API key: run autopilot login pi",
   secretEnv: ({ apiKeys }) => apiKeys,
-  // Without a terminal, pi skips the project's .pi/ settings and extensions: it does not trust the repo.
   env: () => ({ HOME: "/root", PI_SKIP_VERSION_CHECK: "1" }),
   // PI_CODING_AGENT_DIR and the other PI_ variables load config or code from a path or a URL. The
   // provider variables change where a key goes (ANTHROPIC_BASE_URL, OPENAI_BASE_URL, ...).
   hostEnvPrefixes: ["PI_", "ANTHROPIC_", "OPENAI_", "GEMINI_", "GOOGLE_", "AZURE_OPENAI_", "LLAMA_", "OPENROUTER_", "COPILOT_"],
-  // Piped stdin goes before the argument.
+  // Piped stdin goes before the argument. Without a terminal, pi does not trust the repo, so it skips
+  // the repo's .pi/ settings and extensions.
   prompt: "stdin",
   command: (model, effort) => ["pi", "--print", "--no-session", "--model", model, ...(effort ? ["--thinking", effort] : []), "Do the task above."],
 };

@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { envFile, itemTitle, parseEnvFile, parseSecretsFile } from "./repo-secrets.ts";
+import { envFile, repoFileStem, parseEnvFile, parseSecretsFile } from "./repo-secrets.ts";
 
 const repo = { owner: "Acme", name: "App.Web" };
 
 test("one secrets file per repo, named so that the owner and the repo split at the first underscore", () => {
-  assert.equal(itemTitle(repo), "acme_app.web");
+  assert.equal(repoFileStem(repo), "acme_app.web");
 });
 
 const envCases: { name: string; text: string; expected: [string, string][] }[] = [

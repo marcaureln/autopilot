@@ -49,7 +49,7 @@ export function parseBuilderResult(text: string): BuilderResult {
 
 export type Identity = { name: string; email: string };
 
-// GitHub links a commit to the bot account through this noreply address.
+// GitHub links a commit to the account that the host acts as through this noreply address.
 export function botIdentity(login: string, userId: number): Identity {
   return { name: login, email: `${userId}+${login}@users.noreply.github.com` };
 }
